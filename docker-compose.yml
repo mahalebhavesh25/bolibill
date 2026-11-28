@@ -1,0 +1,11 @@
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - NEXT_PUBLIC_APP_NAME=BoliBill
+    restart: unless-stopped
