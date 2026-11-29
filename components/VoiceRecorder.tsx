@@ -50,9 +50,10 @@ interface SpeechRecognitionLike {
 interface VoiceRecorderProps {
   language: BillLanguage;
   onLanguageChange: (lang: BillLanguage) => void;
-  onTranscriptSubmit: (transcript: string) => void;
+  onTranscriptSubmit: (transcript: string) => void | Promise<void>;
   onRunDemo: (demoKey: "painter" | "hardware" | "revision") => void;
-  engineMode: "local-zero-key" | "sarvam-cloud";
+  engineMode: "local-zero-key" | "gemini-cloud" | "sarvam-cloud";
+  isParsing?: boolean;
 }
 
 export default function VoiceRecorder({
@@ -61,6 +62,7 @@ export default function VoiceRecorder({
   onTranscriptSubmit,
   onRunDemo,
   engineMode,
+  isParsing = false,
 }: VoiceRecorderProps) {
   const [isListening, setIsListening] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState("");
@@ -70,7 +72,9 @@ export default function VoiceRecorder({
   const [bars, setBars] = useState<number[]>([22, 42, 30, 56, 38, 64, 34, 48, 28, 40]);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const transcriptRef = useRef("");
+  const finalTranscriptRef = useRef("");
+  const interimTranscriptRef = useRef("");
+  const committedRef = useRef(false);
   const animTimerRef = useRef<number | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -149,8 +153,19 @@ export default function VoiceRecorder({
       audio: { noiseSuppression: true, echoCancellation: true },
     });
     mediaStreamRef.current = stream;
+    const preferredMime =
+      typeof MediaRecorder !== "undefined" &&
+      MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : typeof MediaRecorder !== "undefined" &&
+            MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+
     const chunks: BlobPart[] = [];
-    const recorder = new MediaRecorder(stream);
+    const recorder = preferredMime
+      ? new MediaRecorder(stream, { mimeType: preferredMime })
+      : new MediaRecorder(stream);
     mediaRecorderRef.current = recorder;
 
     recorder.ondataavailable = (e) => {
@@ -160,8 +175,17 @@ export default function VoiceRecorder({
     recorder.onstop = async () => {
       cleanupAudio();
       setIsListening(false);
-      const blob = new Blob(chunks, { type: "audio/webm" });
-      if (blob.size === 0) return;
+      const mime = (recorder.mimeType || preferredMime || "audio/webm")
+        .split(";")[0]
+        .trim();
+      const blob = new Blob(chunks, { type: mime || "audio/webm" });
+      if (blob.size < 400) {
+        setMicError(
+          "Audio too short — hold/speak for at least 1-2 seconds or use Type / Wispr Flow below."
+        );
+        setShowManual(true);
+        return;
+      }
 
       const form = new FormData();
       form.append("file", blob, "voice.webm");
@@ -172,13 +196,17 @@ export default function VoiceRecorder({
         const data = (await res.json()) as {
           mode?: string;
           transcript?: string;
+          fallbackReason?: string;
+          detail?: string;
         };
         if (data.transcript?.trim()) {
           setLiveTranscript(data.transcript);
           onTranscriptSubmit(data.transcript);
         } else {
           setMicError(
-            "Bahut shor hai ya audio clear nahi tha — Type / Wispr Flow box use kijiye."
+            data.fallbackReason
+              ? `${data.fallbackReason}${data.detail ? ` — ${data.detail}` : ""}. Type or use Wispr Flow below.`
+              : "Bahut shor hai ya audio clear nahi tha — Type / Wispr Flow box use kijiye."
           );
           setShowManual(true);
         }
@@ -195,27 +223,44 @@ export default function VoiceRecorder({
     recorder.start();
   };
 
+  const commitSpokenTranscript = () => {
+    const spoken = (finalTranscriptRef.current || interimTranscriptRef.current).trim();
+    if (spoken && !committedRef.current) {
+      committedRef.current = true;
+      onTranscriptSubmit(spoken);
+    }
+  };
+
   const handleToggleMic = async () => {
     if (isListening) {
-      recognitionRef.current?.stop();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
         mediaRecorderRef.current.stop();
+      } else if (recognitionRef.current) {
+        recognitionRef.current.stop();
       } else {
         cleanupAudio();
         setIsListening(false);
-        const final = transcriptRef.current.trim();
-        if (final) {
-          onTranscriptSubmit(final);
-        }
+        commitSpokenTranscript();
       }
       return;
     }
 
     setMicError(null);
-    transcriptRef.current = "";
+    finalTranscriptRef.current = "";
+    interimTranscriptRef.current = "";
+    committedRef.current = false;
     setLiveTranscript("");
 
     if (typeof window === "undefined") return;
+
+    if (engineMode === "sarvam-cloud" && typeof MediaRecorder !== "undefined") {
+      try {
+        await startCloudRecording();
+        return;
+      } catch {
+        // Fall through cleanly to browser SpeechRecognition if MediaRecorder fails
+      }
+    }
 
     const SpeechRecCtor = (
       window as unknown as {
@@ -230,14 +275,6 @@ export default function VoiceRecorder({
       ).webkitSpeechRecognition;
 
     if (!SpeechRecCtor) {
-      if (engineMode === "sarvam-cloud") {
-        try {
-          await startCloudRecording();
-          return;
-        } catch {
-          // fall through to manual fallback
-        }
-      }
       setMicError(
         "Browser mic SpeechRecognition is unavailable here. Use Wispr Flow dictation or type below!"
       );
@@ -252,13 +289,20 @@ export default function VoiceRecorder({
       recognition.interimResults = true;
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
-        let combined = "";
+        let finalText = "";
+        let interimText = "";
         for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0].transcript + " ";
+          const result = event.results[i];
+          const text = result[0]?.transcript || "";
+          if (result.isFinal) {
+            finalText += text + " ";
+          } else {
+            interimText += text + " ";
+          }
         }
-        const cleaned = combined.trim();
-        transcriptRef.current = cleaned;
-        setLiveTranscript(cleaned);
+        finalTranscriptRef.current = finalText.trim();
+        interimTranscriptRef.current = `${finalText} ${interimText}`.trim();
+        setLiveTranscript(interimTranscriptRef.current);
       };
 
       recognition.onerror = (event: { error: string }) => {
@@ -281,10 +325,7 @@ export default function VoiceRecorder({
       recognition.onend = () => {
         cleanupAudio();
         setIsListening(false);
-        const final = transcriptRef.current.trim();
-        if (final) {
-          onTranscriptSubmit(final);
-        }
+        commitSpokenTranscript();
       };
 
       recognitionRef.current = recognition;
@@ -386,11 +427,15 @@ export default function VoiceRecorder({
           </div>
 
           <p className="mt-3 text-sm font-semibold text-slate-700">
-            {isListening
-              ? language === "hi-IN"
-                ? "Sun raha hoon... boliye"
-                : "Listening... speak items & rates"
-              : "Tap mic & speak customer + items + rates"}
+            {isParsing
+              ? "Parsing bill & calculating totals..."
+              : isListening
+                ? engineMode === "sarvam-cloud" && !recognitionRef.current
+                  ? "Recording for Sarvam AI STT... Tap Stop when done"
+                  : language === "hi-IN"
+                    ? "Sun raha hoon... boliye"
+                    : "Listening... speak items & rates"
+                : "Tap mic & speak customer + items + rates"}
           </p>
 
           {/* Live Audio Visualizer */}

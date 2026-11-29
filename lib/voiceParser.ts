@@ -116,6 +116,138 @@ const NUMBER_WORDS: Record<string, number> = {
 
 const HIGH_VALUE_THRESHOLD = 500000;
 
+/**
+ * Ensures strings passed to jsPDF's built-in Helvetica font stay within clean
+ * printable ASCII so Devanagari/Unicode glyphs never render as garbled characters.
+ */
+export function toPdfAscii(input: string): string {
+  return String(input || "")
+    .replace(/₹/g, "Rs. ")
+    .replace(/[—–]/g, "-")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const DEVANAGARI_DIGITS: Record<string, string> = {
+  "०": "0",
+  "१": "1",
+  "२": "2",
+  "३": "3",
+  "४": "4",
+  "५": "5",
+  "६": "6",
+  "७": "7",
+  "८": "8",
+  "९": "9",
+};
+
+const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
+  [/साढ़े|साढे/g, "saade"],
+  [/सवा/g, "sawa"],
+  [/पौने/g, "paune"],
+  [/डेढ़|डेढ/g, "dedh"],
+  [/ढाई/g, "dhai"],
+  [/आधा/g, "aadha"],
+  [/हज़ार|हजार/g, "hazaar"],
+  [/लाख/g, "lakh"],
+  [/(?<![\u0900-\u097F])सौ(?![\u0900-\u097F])/g, "sau"],
+  [/प्रतिशत|परसेंट/g, "percent"],
+  [/शून्य/g, "shunya"],
+  [/(?<![\u0900-\u097F])एक(?![\u0900-\u097F])/g, "ek"],
+  [/(?<![\u0900-\u097F])दो(?![\u0900-\u097F])/g, "do"],
+  [/तीन/g, "teen"],
+  [/(?<![\u0900-\u097F])चार(?![\u0900-\u097F])/g, "chaar"],
+  [/पांच|पाँच/g, "paanch"],
+  [/(?<![\u0900-\u097F])(?:छह|छे)(?![\u0900-\u097F])/g, "chhe"],
+  [/सात/g, "saat"],
+  [/आठ/g, "aath"],
+  [/(?<![\u0900-\u097F])नौ(?![\u0900-\u097F])/g, "nau"],
+  [/(?<![\u0900-\u097F])दस(?![\u0900-\u097F])/g, "das"],
+  [/वन/g, "one"],
+  [/टू/g, "two"],
+  [/थ्री/g, "three"],
+  [/फोर|फ़ोर/g, "four"],
+  [/फाइव|फ़ाइव|फायु/g, "five"],
+  [/सिक्स/g, "six"],
+  [/सेवन/g, "seven"],
+  [/एट/g, "eight"],
+  [/नाइन/g, "nine"],
+  [/टेन/g, "ten"],
+  [/पचास|फिफ्टी/g, "pachas"],
+  [/बीस/g, "bees"],
+  [/तीस/g, "tees"],
+  [/चालीस/g, "chalis"],
+  [/थाउजेंड|थाउज़ेंड|थाउजंड/g, "hazaar"],
+  [/हंड्रेड|हन्ड्रेड/g, "sau"],
+  [/बकेट|बकेत|बाल्टी/g, "bucket"],
+  [/डब्बा|डिब्बा/g, "dabba"],
+  [/पेटी/g, "peti"],
+  [/कॉइल/g, "coil"],
+  [/स्क्वेयर\s*फीट/g, "sqft"],
+  [/रनिंग\s*फीट/g, "running feet"],
+  [/दिन/g, "din"],
+  [/पीस/g, "piece"],
+  [/इच|ईच/g, "each"],
+  [/इंच/g, "inch"],
+  [/टोटल/g, "total"],
+  [/रेट/g, "rate"],
+  [/ओनली/g, "only"],
+  [/पर\s+(?=बकेट|पीस|स्क्वेयर|केजी|किलो|बैग|लीटर|bucket|piece|sqft|kg|bag|litre|unit)/g, "per"],
+  [/किलो/g, "kg"],
+  [/बैग|बोरी/g, "bag"],
+  [/लीटर/g, "litre"],
+  [/एस्टीमेट|एस्टिमेट|इस्टीमेट/g, "estimate"],
+  [/अनुमान/g, "anumaan"],
+  [/इनवॉइस|इन्वॉइस/g, "invoice"],
+  [/बिल/g, "bill"],
+  [/बनाओ/g, "banao"],
+  [/जीके|जी\s+के/g, "ji ke"],
+  [/जी\s+का/g, "ji ka"],
+  [/जी\s+की/g, "ji ki"],
+  [/(?<![\u0900-\u097F])के(?![\u0900-\u097F])/g, "ke"],
+  [/(?<![\u0900-\u097F])का(?![\u0900-\u097F])/g, "ka"],
+  [/(?<![\u0900-\u097F])की(?![\u0900-\u097F])/g, "ki"],
+  [/और/g, "aur"],
+  [/नहीं/g, "nahi"],
+  [/कर\s*दो/g, "kar do"],
+  [/बदल\s*दो/g, "badal do"],
+  [/हटा\s*दो/g, "hata do"],
+  [/लगाओ/g, "lagao"],
+  [/जीएसटी/g, "GST"],
+  [/एडवांस|ऐडवांस|अडवांस/g, "advance"],
+  [/रुपये|रुपए/g, "rupaye"],
+  [/लेबर|लेवर/g, "labour"],
+  [/पुट्टी|पुटी/g, "putty"],
+  [/प्राइमर/g, "primer"],
+  [/पेंटिंग/g, "painting"],
+  [/पेंट/g, "paint"],
+  [/सीमेंट|सिमेंट/g, "cement"],
+  [/वायर/g, "wire"],
+  [/पाइप/g, "pipe"],
+  [/रॉयल|रोयाल/g, "Royale"],
+  [/एशियन\s*पेंट्स?/g, "Asian Paints"],
+  [/वॉटरप्रूफिंग/g, "waterproofing"],
+  [/भावेश/g, "Bhavesh"],
+  [/रमेश/g, "Ramesh"],
+  [/सुरेश/g, "Suresh"],
+  [/[।॥]+/g, ","],
+];
+
+/**
+ * Normalizes Devanagari digits and common Hindi/Marathi billing words into
+ * Romanized tokens so the zero-key deterministic parser handles hi-IN speech gracefully.
+ */
+export function normalizeDevanagariInput(input: string): string {
+  let out = input.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] || d);
+  for (const [pattern, replacement] of DEVANAGARI_VOCAB) {
+    out = out.replace(pattern, ` ${replacement} `);
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
 function makeId(prefix = "item"): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -185,7 +317,7 @@ export function recalculateBill(bill: Bill): Bill {
  * - "pachas percent" -> "50%"
  */
 export function normalizeIndianNumbers(input: string): string {
-  let text = input
+  let text = normalizeDevanagariInput(input)
     .replace(/₹/g, " ")
     .replace(/\brs\.?\s*/gi, " ")
     .replace(/\brupaye?\b|\brupees?\b/gi, " ")
@@ -278,6 +410,12 @@ export function normalizeIndianNumbers(input: string): string {
     }
     return match;
   });
+
+  // Fix Hindi STT phonetic confusion where "each" after "<unit> <rate>" is transcribed as "इंच" ("inch")
+  text = text.replace(
+    new RegExp(`(\\b(?:${UNIT_PATTERN})\\s+(?:(?:@|at|rate)\\s*)?\\d+(?:\\.\\d+)?)\\s+inch\\b`, "gi"),
+    "$1 each"
+  );
 
   // Collapse multiple spaces
   return text.replace(/\s+/g, " ").trim();
@@ -437,7 +575,8 @@ function parseCorrectionClause(clause: string): ParsedCorrection | null {
   const cleaned = clause
     .replace(/\b(sorry|actually|nahi\s*sorry|wait|oops)\b/gi, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/^(?:nahi|no|arre|arey)\s+/i, "");
 
   // Pattern A: "<optional item> <oldNum> nahi <newNum> <optional unit> <optional kar do>"
   const nahiRegex = new RegExp(
@@ -675,7 +814,7 @@ function parseItemClause(clause: string): BillItem | null {
   }
 
   // Pattern 5: Lump-sum "<name> <rate>" e.g. "putty aur primer 4500", "labour 14000"
-  const p5 = /^(.+?)\s+(\d+(?:\.\d+)?)(?:\s*(?:each|total|lump\s*sum))?$/i;
+  const p5 = /^(.+?)\s+(\d+(?:\.\d+)?)(?:\s*(?:each|total|only|lump\s*sum))?$/i;
   const m5 = text.match(p5);
   if (m5) {
     const name = cleanItemName(m5[1]);
@@ -719,16 +858,72 @@ function parseItemClause(clause: string): BillItem | null {
  * or after a numeric token).
  */
 function splitClauses(body: string): string[] {
-  // Collapse "nahi, 4 nahi 5..." -> "nahi 4 nahi 5..." before splitting on commas
+  // Collapse "nahi, 4 nahi 5..." -> "nahi 4 nahi 5..." before splitting on commas,
+  // and split unpunctuated speech transitions after complete "<qty> <unit> <rate> [each]" or "<item> <price>" clauses.
+  const unitRateBoundary = new RegExp(
+    `(\\b\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})\\s+(?:(?:@|at|rate)\\s*)?\\d+(?:\\.\\d+)?(?:\\s*(?:each|per\\s+(?:${UNIT_PATTERN})|ka|ke))?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|badal\\b)[A-Za-z\\d])`,
+    "gi"
+  );
+  const lumpSumBoundary = new RegExp(
+    `(\\b[A-Za-z][A-Za-z0-9\\s]{1,30}?\\s+\\d{3,}(?:\\.\\d+)?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|badal\\b|gst\\b|${UNIT_PATTERN}\\b)[A-Za-z]{2,}(?:\\s+[A-Za-z0-9]+)*\\s+\\d)`,
+    "gi"
+  );
+
   const prepped = body
     .replace(/\b(nahi|sorry|actually)\s*,\s*/gi, "$1 ")
-    .replace(/[.!?]+$/g, "");
+    .replace(/(?<!\d)\.(?!\d)\s+/g, ", ")
+    .replace(/[.!?।॥]+$/g, "");
 
   // First split on explicit punctuation: comma, semicolon, em-dash, hyphen-dash
-  const primaryParts = prepped
-    .split(/[,;—–]+|\s+-\s+/)
+  const rawParts = prepped
+    .split(/[,;—–।॥]+|\s+-\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  // Re-attach comma-split fragments of a single item (e.g. "Royal, 5 buckets, 3200 each")
+  const pureQtyUnitRegex = new RegExp(`^\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})$`, "i");
+  const pureRateRegex = new RegExp(
+    `^(?:@|at|rate)?\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:each|inch|per\\s+(?:${UNIT_PATTERN})|ka|ke|total|only))?$`,
+    "i"
+  );
+  const hasCompleteUnitRateRegex = new RegExp(
+    `\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})\\s+(?:(?:@|at|rate)\\s*)?\\d+`,
+    "i"
+  );
+  const directiveOrCorrRegex =
+    /^(?:nahi|sorry|actually|gst|no\s+gst|with\s+gst|\d+(?:\.\d+)?%\s*advance|aadha\s+advance)/i;
+
+  const mergedParts: string[] = [];
+  for (const part of rawParts) {
+    if (mergedParts.length > 0) {
+      const prev = mergedParts[mergedParts.length - 1];
+      if (!directiveOrCorrRegex.test(prev)) {
+        if (pureQtyUnitRegex.test(part) && !/\d/.test(prev)) {
+          mergedParts[mergedParts.length - 1] = `${prev} ${part}`;
+          continue;
+        }
+        if (
+          pureRateRegex.test(part) &&
+          !hasCompleteUnitRateRegex.test(prev) &&
+          !/\d\s*$/.test(prev)
+        ) {
+          mergedParts[mergedParts.length - 1] = `${prev} ${part}`;
+          continue;
+        }
+      }
+    }
+    mergedParts.push(part);
+  }
+
+  // Split any unpunctuated multi-item runs after merged fragments
+  const primaryParts = mergedParts.flatMap((part) =>
+    part
+      .replace(unitRateBoundary, "$1, ")
+      .replace(lumpSumBoundary, "$1, ")
+      .split(/,\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
 
   const result: string[] = [];
 

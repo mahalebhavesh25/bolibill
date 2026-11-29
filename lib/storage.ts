@@ -7,8 +7,8 @@ const BILLS_KEY = "bolibill_bills_v1";
 const PROFILE_KEY = "bolibill_profile_v1";
 
 export const DEFAULT_PROFILE: BusinessProfile = {
-  businessName: "Sharma Paint & Hardware",
-  upiId: "sharmapaints@upi",
+  businessName: "Mahale Merchants",
+  upiId: "mahalemerchants@upi",
   phone: "+91 98200 12345",
   city: "Pune",
 };
@@ -19,12 +19,32 @@ export function loadProfile(): BusinessProfile {
     const raw = window.localStorage.getItem(PROFILE_KEY);
     if (!raw) return DEFAULT_PROFILE;
     const parsed = JSON.parse(raw) as Partial<BusinessProfile>;
-    return {
-      businessName: parsed.businessName?.trim() || DEFAULT_PROFILE.businessName,
-      upiId: parsed.upiId?.trim() || DEFAULT_PROFILE.upiId,
+
+    let businessName = parsed.businessName?.trim() || DEFAULT_PROFILE.businessName;
+    let upiId = parsed.upiId?.trim() || DEFAULT_PROFILE.upiId;
+    let migrated = false;
+
+    if (businessName === "Sharma Paint & Hardware") {
+      businessName = DEFAULT_PROFILE.businessName;
+      migrated = true;
+    }
+    if (upiId === "sharmapaints@upi") {
+      upiId = DEFAULT_PROFILE.upiId;
+      migrated = true;
+    }
+
+    const profile: BusinessProfile = {
+      businessName,
+      upiId,
       phone: parsed.phone?.trim() || DEFAULT_PROFILE.phone,
       city: parsed.city?.trim() || DEFAULT_PROFILE.city,
     };
+
+    if (migrated) {
+      saveProfile(profile);
+    }
+
+    return profile;
   } catch {
     return DEFAULT_PROFILE;
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getConfiguredApiKey } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,95 @@ function isRateLimited(ip: string): boolean {
   return false;
 }
 
+async function callSarvamTts(apiKey: string, text: string, language: string) {
+  const langCode = language === "en-IN" ? "en-IN" : "hi-IN";
+
+  // Attempt 1: bulbul:v2 (classic speaker anushka)
+  let res = await fetch("https://api.sarvam.ai/text-to-speech", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "api-subscription-key": apiKey,
+    },
+    body: JSON.stringify({
+      inputs: [text.slice(0, 500)],
+      target_language_code: langCode,
+      speaker: "anushka",
+      model: "bulbul:v2",
+      enable_preprocessing: true,
+    }),
+  });
+
+  // Attempt 2: bulbul:v3 fallback if v2 is unavailable/deprecated
+  if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
+    res = await fetch("https://api.sarvam.ai/text-to-speech", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey,
+      },
+      body: JSON.stringify({
+        text: text.slice(0, 500),
+        target_language_code: langCode,
+        speaker: "shubh",
+        model: "bulbul:v3",
+      }),
+    });
+  }
+
+  return res;
+}
+
+async function callSarvamStt(
+  apiKey: string,
+  audioBytes: ArrayBuffer,
+  mimeType: string,
+  language: string
+) {
+  const cleanMime = (mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const ext = cleanMime.includes("wav")
+    ? "wav"
+    : cleanMime.includes("mp4") || cleanMime.includes("m4a")
+      ? "m4a"
+      : cleanMime.includes("ogg")
+        ? "ogg"
+        : "webm";
+
+  const buildForm = (model: string) => {
+    const form = new FormData();
+    const audioFile = new File([audioBytes], `recording.${ext}`, { type: cleanMime });
+    form.append("file", audioFile);
+    form.append("model", model);
+    if (language && language !== "unknown") {
+      form.append("language_code", language);
+    }
+    if (model.startsWith("saaras:")) {
+      form.append("mode", "transcribe");
+    }
+    return form;
+  };
+
+  let res = await fetch("https://api.sarvam.ai/speech-to-text", {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: buildForm("saarika:v2.5"),
+  });
+
+  if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
+    res = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+      body: buildForm("saaras:v3"),
+    });
+  }
+
+  return res;
+}
+
 /**
  * Dual-mode voice endpoint:
  * - Zero-Key Mode (default): If SARVAM_API_KEY is unset, returns HTTP 200
@@ -28,7 +118,7 @@ function isRateLimited(ip: string): boolean {
  *   STT or TTS requests to Sarvam AI without ever exposing keys to the browser.
  */
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  const apiKey = getConfiguredApiKey("SARVAM_API_KEY");
 
   if (!apiKey) {
     return NextResponse.json(
@@ -61,24 +151,20 @@ export async function POST(req: NextRequest) {
       };
 
       if (body.action === "tts" && body.text) {
-        const ttsRes = await fetch("https://api.sarvam.ai/text-to-speech", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "api-subscription-key": apiKey,
-          },
-          body: JSON.stringify({
-            inputs: [body.text.slice(0, 500)],
-            target_language_code: body.language === "en-IN" ? "en-IN" : "hi-IN",
-            speaker: "anushka",
-            model: "bulbul:v2",
-            enable_preprocessing: true,
-          }),
-        });
+        const ttsRes = await callSarvamTts(
+          apiKey,
+          body.text,
+          body.language || "hi-IN"
+        );
 
         if (!ttsRes.ok) {
+          const errDetail = await ttsRes.text().catch(() => "");
           return NextResponse.json(
-            { mode: "local-zero-key", fallbackReason: "Sarvam TTS unavailable" },
+            {
+              mode: "local-zero-key",
+              fallbackReason: `Sarvam TTS unavailable (HTTP ${ttsRes.status})`,
+              detail: errDetail.slice(0, 180),
+            },
             { status: 200 }
           );
         }
@@ -112,24 +198,22 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const sarvamForm = new FormData();
-      sarvamForm.append("file", file, "recording.webm");
-      sarvamForm.append("model", "saarika:v2.5");
-      if (language && language !== "unknown") {
-        sarvamForm.append("language_code", language);
-      }
-
-      const sttRes = await fetch("https://api.sarvam.ai/speech-to-text", {
-        method: "POST",
-        headers: {
-          "api-subscription-key": apiKey,
-        },
-        body: sarvamForm,
-      });
+      const audioBytes = await file.arrayBuffer();
+      const sttRes = await callSarvamStt(
+        apiKey,
+        audioBytes,
+        file.type || "audio/webm",
+        language
+      );
 
       if (!sttRes.ok) {
+        const errDetail = await sttRes.text().catch(() => "");
         return NextResponse.json(
-          { mode: "local-zero-key", fallbackReason: "Sarvam STT unavailable" },
+          {
+            mode: "local-zero-key",
+            fallbackReason: `Sarvam STT unavailable (HTTP ${sttRes.status})`,
+            detail: errDetail.slice(0, 180),
+          },
           { status: 200 }
         );
       }
@@ -150,10 +234,14 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ mode: "sarvam-cloud", ok: true }, { status: 200 });
-  } catch {
+  } catch (err) {
     // Graceful degradation: never crash with 500 if upstream is unreachable
     return NextResponse.json(
-      { mode: "local-zero-key", fallbackReason: "Cloud fallback" },
+      {
+        mode: "local-zero-key",
+        fallbackReason: "Cloud fallback",
+        detail: err instanceof Error ? err.message.slice(0, 140) : undefined,
+      },
       { status: 200 }
     );
   }

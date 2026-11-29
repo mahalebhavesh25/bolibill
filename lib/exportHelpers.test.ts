@@ -1,11 +1,18 @@
 import { describe, it, expect } from "vitest";
 import QRCode from "qrcode";
 import { jsPDF } from "jspdf";
-import { buildUpiLink, formatINR, toPdfAscii } from "./exportHelpers";
+import {
+  buildUpiLink,
+  buildWhatsAppShareUrl,
+  buildReminderText,
+  formatINR,
+  normalizeIndianPhone,
+  toPdfAscii,
+} from "./exportHelpers";
 import { parseVoiceBill } from "./voiceParser";
 import { DEFAULT_PROFILE } from "./storage";
 
-describe("exportHelpers PDF & UPI QR integrity", () => {
+describe("exportHelpers PDF, UPI QR & WhatsApp integrity", () => {
   it("normalizes non-ASCII / Unicode characters to clean ASCII for jsPDF Helvetica", () => {
     expect(toPdfAscii("Estimate / Anumaan — ₹34,500")).toBe(
       "Estimate / Anumaan - Rs. 34,500"
@@ -14,13 +21,16 @@ describe("exportHelpers PDF & UPI QR integrity", () => {
     expect(formatINR(34500)).toBe("Rs. 34,500");
   });
 
-  it("generates a crisp UPI QR data URL and valid ASCII-safe jsPDF document", async () => {
+  it("generates a crisp UPI QR data URL with Mahale Merchants default profile", async () => {
     const { bill } = parseVoiceBill(
       "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 4 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance—nahi, 4 nahi 5 bucket kar do."
     );
+    expect(DEFAULT_PROFILE.businessName).toBe("Mahale Merchants");
+    expect(DEFAULT_PROFILE.upiId).toBe("mahalemerchants@upi");
+
     const upiLink = buildUpiLink(bill, DEFAULT_PROFILE);
     expect(upiLink).toContain("upi://pay?");
-    expect(upiLink).toContain("pa=sharmapaints%40upi");
+    expect(upiLink).toContain("pa=mahalemerchants%40upi");
     expect(upiLink).toContain("am=17250");
 
     const qrDataUrl = await QRCode.toDataURL(upiLink, {
@@ -39,5 +49,28 @@ describe("exportHelpers PDF & UPI QR integrity", () => {
 
     const pdfBytes = doc.output("arraybuffer");
     expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+  });
+
+  it("formats clean WhatsApp text without raw upi://pay URLs and supports unsaved 10-digit numbers", () => {
+    const { bill } = parseVoiceBill(
+      "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance"
+    );
+
+    const genericUrl = buildWhatsAppShareUrl(bill, DEFAULT_PROFILE);
+    expect(genericUrl.startsWith("https://wa.me/?text=")).toBe(true);
+    const decodedGeneric = decodeURIComponent(genericUrl.split("text=")[1]);
+    expect(decodedGeneric).not.toContain("upi://pay");
+    expect(decodedGeneric).toContain("UPI ID: mahalemerchants@upi");
+    expect(decodedGeneric).toContain(
+      "Amount Due: Rs. 17,250 (Scan UPI QR in attached PDF)"
+    );
+
+    expect(normalizeIndianPhone("+91 98765 43210")).toBe("9876543210");
+    const directUrl = buildWhatsAppShareUrl(bill, DEFAULT_PROFILE, "9876543210");
+    expect(directUrl.startsWith("https://wa.me/919876543210?text=")).toBe(true);
+
+    const reminder = buildReminderText(bill, DEFAULT_PROFILE, "Gentle");
+    expect(reminder.message).not.toContain("upi://pay");
+    expect(reminder.message).toContain("UPI ID: mahalemerchants@upi");
   });
 });

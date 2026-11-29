@@ -475,10 +475,10 @@
           </div>
 
           <div class="card-dark">
-            <div class="card-label-light">Seamless Cloud Upgrade</div>
-            <div class="card-title" style="font-size: 16px;">Sarvam AI Cloud Ready</div>
+            <div class="card-label-light">3-Layer Hybrid Cloud Stack</div>
+            <div class="card-title" style="font-size: 16px;">Sarvam AI + Gemini Flash-Lite</div>
             <p class="card-text" style="font-size: 13.5px;">
-              Seamlessly upgrades to Sarvam AI Cloud multilingual STT/TTS when <span class="code-chip">SARVAM_API_KEY</span> is provided server-side.
+              Upgrades seamlessly to <span class="code-chip">Sarvam AI</span> (STT/TTS) + <span class="code-chip">Gemini Flash-Lite</span> (structured extraction) + deterministic TypeScript math, with automatic fallback to Local Web Speech + <span class="code-chip">lib/voiceParser.ts</span>.
             </p>
           </div>
 
@@ -756,18 +756,18 @@
       <div class="content-area" style="gap: 14px;">
         <div class="grid-2">
           <div class="card" style="display: flex; flex-direction: column; gap: 14px;">
-            <div class="card-label">Dual-Mode Voice Architecture</div>
+            <div class="card-label">3-Layer Cloud + Zero-Key Fallback Architecture</div>
             <div style="padding: 14px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0;">
-              <div class="card-title" style="font-size: 15.5px; margin-bottom: 4px;">Local Zero-Key Engine (Default)</div>
+              <div class="card-title" style="font-size: 15.5px; margin-bottom: 4px;">Local Zero-Key Engine (Docker &amp; Offline Fallback)</div>
               <p class="card-text" style="font-size: 13.5px;">
-                Browser Web Speech API (<span class="code-chip">hi-IN</span> / <span class="code-chip">en-IN</span> capture + <span class="code-chip">speechSynthesis</span> readback) paired with a custom deterministic TypeScript parser (<span class="code-chip">lib/voiceParser.ts</span>). Boots cleanly via <span class="code-chip">docker compose up</span> with zero <span class="code-chip">.env</span> or secret keys.
+                Browser Web Speech API (<span class="code-chip">hi-IN</span> / <span class="code-chip">en-IN</span> capture + <span class="code-chip">speechSynthesis</span>) paired with deterministic <span class="code-chip">lib/voiceParser.ts</span>. Boots cleanly via <span class="code-chip">docker compose up</span> with zero <span class="code-chip">.env</span> or secret keys.
               </p>
             </div>
 
             <div style="padding: 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #cbd5e1;">
-              <div class="card-title" style="font-size: 15.5px; margin-bottom: 4px;">Sarvam AI Cloud Engine (Optional Upgrade)</div>
+              <div class="card-title" style="font-size: 15.5px; margin-bottom: 4px;">3-Layer Cloud Stack (Optional Upgrade)</div>
               <p class="card-text" style="font-size: 13.5px;">
-                When <span class="code-chip">SARVAM_API_KEY</span> is configured server-side, <span class="code-chip">/api/voice</span> seamlessly upgrades multilingual code-switched STT/TTS while keeping keys strictly off the client.
+                Combines <strong>Sarvam AI</strong> (<span class="code-chip">/api/voice</span> STT/TTS via <span class="code-chip">SARVAM_API_KEY</span>) + <strong>Gemini Flash-Lite</strong> (<span class="code-chip">/api/parse</span> JSON extraction via <span class="code-chip">GEMINI_API_KEY</span>) + deterministic TypeScript math—falling back to local parsing automatically.
               </p>
             </div>
           </div>
@@ -856,16 +856,16 @@
             <tr>
               <td>
                 <strong>3. LLM Extraction</strong><br />
-                (Optional Fallback for Complex Utterances)
+                (Gemini Flash-Lite + Local Fallback)
               </td>
               <td>
-                Edge-case parsing for unstructured multi-language transcripts.
+                Structured JSON extraction for Devanagari, Hinglish, and Marathi transcripts via <span class="code-chip">/api/parse</span>.
               </td>
               <td>
-                Per-token API cost, latency spikes, and arithmetic hallucination.
+                Per-token API cost, HTTP 429 rate limits, latency spikes, and arithmetic hallucination.
               </td>
               <td>
-                Our custom deterministic parser handles ~80% of standard bills locally in &lt;20ms at Rs. 0 cost; LLMs are invoked only as an optional fallback and never compute totals.
+                Uses <span class="code-chip">Gemini Flash-Lite</span> only for structured field extraction (auto-downgrading on 429) and falls back cleanly to <span class="code-chip">lib/voiceParser.ts</span> at Rs. 0 cost—never delegating math to an LLM.
               </td>
             </tr>
           </tbody>
@@ -900,7 +900,7 @@
             <div class="card-emerald" style="margin-top: 18px; padding: 14px;">
               <div class="card-label">Mitigation</div>
               <p class="card-text" style="font-size: 13.5px;">
-                Mandatory 5-second spoken readback, amber highlights for missing/ambiguous items, yellow confirmation warnings for totals above Rs. 5,00,000, and zero auto-send.
+                5-second spoken readback, amber highlights for unknown/zero-rate items, warnings above Rs. 5,00,000, zero auto-send, and zero-fee manual &ldquo;Mark Paid&rdquo; (UPI webhook auto-reconciliation in Pro/Round 3).
               </p>
             </div>
           </div>

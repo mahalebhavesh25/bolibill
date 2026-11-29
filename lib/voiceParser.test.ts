@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parseVoiceBill,
   applyVoiceFix,
+  normalizeDevanagariInput,
   normalizeIndianNumbers,
   recalculateBill,
 } from "./voiceParser";
@@ -151,5 +152,85 @@ describe("applyVoiceFix & validation flags", () => {
     expect(edited.gstAmount).toBe(720);
     expect(edited.grandTotal).toBe(4720);
     expect(edited.advanceAmount).toBe(1180);
+  });
+
+  it("parses Devanagari Hindi speech offline via normalizeDevanagariInput", () => {
+    const devanagari =
+      "भावेश जीके पेंटिंग का एस्टीमेट बनाओ: रॉयल पांच बकेट 3200, पुट्टी और प्राइमर 4500, लेबर 14000";
+    const result = parseVoiceBill(devanagari);
+    expect(result.bill.customerName).toBe("Bhavesh ji");
+    expect(result.bill.docType).toBe("Estimate");
+    expect(result.bill.items).toHaveLength(3);
+    expect(result.bill.items[0].qty).toBe(5);
+    expect(result.bill.items[0].unit).toBe("bucket");
+    expect(result.bill.items[0].rate).toBe(3200);
+    expect(result.bill.items[0].subtotal).toBe(16000);
+    expect(result.bill.grandTotal).toBe(34500);
+  });
+
+  it("parses mixed Hinglish/Devanagari phonetic speech without punctuation ('Royale फाइव Bucket 3200 इच Labour 14000 ।')", () => {
+    const mixed =
+      "Bhavesh ji ka bill banao Royale फाइव Bucket 3200 इच Labour 14000 ।";
+    const result = parseVoiceBill(mixed);
+    expect(result.bill.customerName).toBe("Bhavesh ji");
+    expect(result.bill.docType).toBe("Invoice");
+    expect(result.bill.items).toHaveLength(2);
+    expect(result.bill.items[0].name).toBe("Royale");
+    expect(result.bill.items[0].qty).toBe(5);
+    expect(result.bill.items[0].unit).toBe("bucket");
+    expect(result.bill.items[0].rate).toBe(3200);
+    expect(result.bill.items[0].subtotal).toBe(16000);
+    expect(result.bill.items[1].name).toBe("Labour");
+    expect(result.bill.items[1].rate).toBe(14000);
+    expect(result.bill.items[1].subtotal).toBe(14000);
+    expect(result.bill.grandTotal).toBe(30000);
+  });
+
+  it("handles Hindi STT 'इंच' phonetic drift for 'each' in unpunctuated Devanagari/Hinglish transcripts", () => {
+    const transcript =
+      "भावेश जीके पेंटिंग का एस्टीमेट बनाओ। रॉयल फाइव बकेट 3200 इंच लेबर 14,000। 50% एडवांस।";
+    const result = parseVoiceBill(transcript);
+    expect(result.bill.customerName).toBe("Bhavesh ji");
+    expect(result.bill.docType).toBe("Estimate");
+    expect(result.bill.items).toHaveLength(2);
+    expect(result.bill.items[0].name).toBe("Royale");
+    expect(result.bill.items[0].qty).toBe(5);
+    expect(result.bill.items[0].unit).toBe("bucket");
+    expect(result.bill.items[0].rate).toBe(3200);
+    expect(result.bill.items[0].subtotal).toBe(16000);
+    expect(result.bill.items[1].name).toBe("Labour");
+    expect(result.bill.items[1].rate).toBe(14000);
+    expect(result.bill.items[1].subtotal).toBe(14000);
+    expect(result.bill.grandTotal).toBe(30000);
+    expect(result.bill.advancePct).toBe(50);
+    expect(result.bill.advanceAmount).toBe(15000);
+  });
+
+  it("merges comma-split item fragments from auto-punctuated dictation ('Royal, 5 buckets, 3,200 each, labor 14,000, 50% advance.')", () => {
+    const transcript =
+      "Bhavesh ji ki painting ka estimate banao: Royal, 5 buckets, 3,200 each, labor 14,000, 50% advance.";
+    const result = parseVoiceBill(transcript);
+    expect(result.bill.customerName).toBe("Bhavesh ji");
+    expect(result.bill.docType).toBe("Estimate");
+    expect(result.bill.items).toHaveLength(2);
+    expect(result.bill.items[0].name).toBe("Royal");
+    expect(result.bill.items[0].qty).toBe(5);
+    expect(result.bill.items[0].unit).toBe("bucket");
+    expect(result.bill.items[0].rate).toBe(3200);
+    expect(result.bill.items[0].subtotal).toBe(16000);
+    expect(result.bill.items[1].name).toBe("Labor");
+    expect(result.bill.items[1].rate).toBe(14000);
+    expect(result.bill.grandTotal).toBe(30000);
+    expect(result.bill.advancePct).toBe(50);
+    expect(result.bill.advanceAmount).toBe(15000);
+  });
+
+  it("preserves Devanagari compound words like मकान/दुकान and strips leading correction interjections", () => {
+    expect(normalizeDevanagariInput("मकान और दुकान का बिल")).toBe("मकान aur दुकान ka bill");
+
+    const base = parseVoiceBill("Ramesh ji ka estimate banao: Royale 4 bucket 3200 each").bill;
+    const fixed = applyVoiceFix(base, "nahi, 4 nahi 5 bucket kar do");
+    expect(fixed.bill.items[0].qty).toBe(5);
+    expect(fixed.appliedCorrections[0]).toBe("Updated Royale (4 -> 5 bucket)");
   });
 });

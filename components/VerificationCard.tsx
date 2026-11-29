@@ -30,20 +30,33 @@ interface VerificationCardProps {
   profile: BusinessProfile;
   readbackText: string;
   appliedCorrections: string[];
+  statusToast?: string | null;
+  isApplyingFix?: boolean;
   isMuted: boolean;
   isSpeaking: boolean;
   onToggleMute: () => void;
   onReplayReadback: () => void;
   onUpdateBill: (updated: Bill) => void;
-  onApplyVoiceFix: (fixTranscript: string) => void;
+  onApplyVoiceFix: (fixTranscript: string) => void | Promise<void>;
   onNewBill: () => void;
 }
 
 interface SpeechRecSimple {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
-  onresult: ((e: { results: { [k: number]: { [k: number]: { transcript: string } } } }) => void) | null;
-  onerror: (() => void) | null;
+  onresult:
+    | ((e: {
+        results: {
+          length: number;
+          [k: number]: {
+            isFinal: boolean;
+            [k: number]: { transcript: string };
+          };
+        };
+      }) => void)
+    | null;
+  onerror: ((e: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -54,6 +67,8 @@ export default function VerificationCard({
   profile,
   readbackText,
   appliedCorrections,
+  statusToast,
+  isApplyingFix = false,
   isMuted,
   isSpeaking,
   onToggleMute,
@@ -64,11 +79,39 @@ export default function VerificationCard({
 }: VerificationCardProps) {
   const [showFixInput, setShowFixInput] = useState(false);
   const [fixText, setFixText] = useState("");
+  const [liveFixText, setLiveFixText] = useState("");
+  const [fixNotice, setFixNotice] = useState<string | null>(null);
   const [isRecordingFix, setIsRecordingFix] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [qrUrl, setQrUrl] = useState<string>("");
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [customerPhone, setCustomerPhone] = useState("");
   const fixRecRef = useRef<SpeechRecSimple | null>(null);
+  const fixFinalRef = useRef("");
+  const fixInterimRef = useRef("");
+  const fixCommittedRef = useRef(false);
+  const fixErroredRef = useRef(false);
+  const fixHasSpokenRef = useRef(false);
+  const fixSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fixSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearFixTimers = () => {
+    if (fixSilenceTimerRef.current) {
+      clearTimeout(fixSilenceTimerRef.current);
+      fixSilenceTimerRef.current = null;
+    }
+    if (fixSafetyTimerRef.current) {
+      clearTimeout(fixSafetyTimerRef.current);
+      fixSafetyTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearFixTimers();
+      fixRecRef.current?.stop();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,10 +171,20 @@ export default function VerificationCard({
 
   const handleSpeakFixButton = () => {
     if (isRecordingFix) {
+      clearFixTimers();
       fixRecRef.current?.stop();
       setIsRecordingFix(false);
       return;
     }
+
+    clearFixTimers();
+    setFixNotice(null);
+    setLiveFixText("");
+    fixFinalRef.current = "";
+    fixInterimRef.current = "";
+    fixCommittedRef.current = false;
+    fixErroredRef.current = false;
+    fixHasSpokenRef.current = false;
 
     const SpeechRecCtor =
       (
@@ -147,6 +200,7 @@ export default function VerificationCard({
       ).webkitSpeechRecognition;
 
     if (!SpeechRecCtor) {
+      setFixNotice("Mic SpeechRecognition unavailable — type or dictate your fix below.");
       setShowFixInput(true);
       return;
     }
@@ -154,34 +208,92 @@ export default function VerificationCard({
     try {
       const rec = new SpeechRecCtor();
       rec.lang = bill.language;
-      rec.interimResults = false;
+      rec.continuous = true;
+      rec.interimResults = true;
+
       rec.onresult = (e) => {
-        const transcript = e.results?.[0]?.[0]?.transcript || "";
-        if (transcript.trim()) {
-          onApplyVoiceFix(transcript.trim());
+        let finalText = "";
+        let interimText = "";
+        for (let i = 0; i < e.results.length; i++) {
+          const r = e.results[i];
+          const text = r?.[0]?.transcript || "";
+          if (r?.isFinal) {
+            finalText += text + " ";
+          } else {
+            interimText += text + " ";
+          }
+        }
+        fixFinalRef.current = finalText.trim();
+        fixInterimRef.current = interimText.trim();
+        const combined = `${fixFinalRef.current} ${fixInterimRef.current}`.trim();
+        setLiveFixText(combined);
+
+        if (combined) {
+          if (!fixHasSpokenRef.current) {
+            fixHasSpokenRef.current = true;
+            if (fixSafetyTimerRef.current) {
+              clearTimeout(fixSafetyTimerRef.current);
+              fixSafetyTimerRef.current = null;
+            }
+          }
+          if (fixSilenceTimerRef.current) {
+            clearTimeout(fixSilenceTimerRef.current);
+          }
+          fixSilenceTimerRef.current = setTimeout(() => {
+            rec.stop();
+          }, 3500);
         }
       };
-      rec.onerror = () => {
+
+      rec.onerror = (e) => {
+        clearFixTimers();
+        fixErroredRef.current = true;
         setIsRecordingFix(false);
         setShowFixInput(true);
+        setFixNotice(
+          e?.error === "no-speech"
+            ? "Kuch sunai nahi diya — phir bolein ya neeche type karein."
+            : `Mic issue (${e?.error || "blocked"}) — type or dictate your fix below.`
+        );
       };
+
       rec.onend = () => {
+        clearFixTimers();
         setIsRecordingFix(false);
+        const spoken = `${fixFinalRef.current} ${fixInterimRef.current}`.trim();
+        if (spoken && !fixCommittedRef.current) {
+          fixCommittedRef.current = true;
+          setLiveFixText("");
+          setFixNotice(`Heard: "${spoken}"`);
+          void onApplyVoiceFix(spoken);
+        } else if (!spoken && !fixErroredRef.current) {
+          setShowFixInput(true);
+          setFixNotice("No speech captured — speak closer to mic or type your fix below.");
+        }
       };
+
       fixRecRef.current = rec;
       setIsRecordingFix(true);
       setShowFixInput(true);
       rec.start();
+      fixSafetyTimerRef.current = setTimeout(() => {
+        if (!fixHasSpokenRef.current) {
+          rec.stop();
+        }
+      }, 12000);
     } catch {
+      clearFixTimers();
       setIsRecordingFix(false);
       setShowFixInput(true);
+      setFixNotice("Could not start mic — type your fix below.");
     }
   };
 
   const handleManualFixSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fixText.trim()) return;
-    onApplyVoiceFix(fixText.trim());
+    setFixNotice(null);
+    void onApplyVoiceFix(fixText.trim());
     setFixText("");
     setShowFixInput(false);
   };
@@ -196,7 +308,7 @@ export default function VerificationCard({
   };
 
   const handleWhatsAppShare = () => {
-    const url = buildWhatsAppShareUrl(bill, profile);
+    const url = buildWhatsAppShareUrl(bill, profile, customerPhone);
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
@@ -270,6 +382,17 @@ export default function VerificationCard({
           </div>
         </div>
       </div>
+
+      {/* Status Toast after Speak Fix / AI Parse */}
+      {statusToast && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl bg-emerald-600 text-white px-3.5 py-2.5 text-xs font-semibold shadow-sm"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-100" />
+          <span>{statusToast}</span>
+        </div>
+      )}
 
       {/* Applied Self-Corrections Pill */}
       {appliedCorrections.length > 0 && (
@@ -537,17 +660,35 @@ export default function VerificationCard({
           <button
             type="button"
             onClick={handleSpeakFixButton}
-            className={`w-full flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-bold transition ${
+            disabled={isApplyingFix}
+            className={`w-full flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-bold transition disabled:opacity-60 ${
               isRecordingFix
                 ? "border-rose-500 bg-rose-50 text-rose-700"
                 : "border-emerald-600 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100/70"
             }`}
           >
             <Mic className={`h-4 w-4 ${isRecordingFix ? "animate-pulse" : ""}`} />
-            {isRecordingFix
-              ? "Listening Fix... Tap to Stop"
-              : 'Speak Fix (e.g. "Labour 14,000 nahi 15,000 kar do")'}
+            {isApplyingFix
+              ? "Applying Fix..."
+              : isRecordingFix
+                ? "Tap to Apply Fix (Stop)"
+                : 'Speak Fix (e.g. "Labour 14,000 nahi 15,000 kar do")'}
           </button>
+
+          {liveFixText && (
+            <div className="mt-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-950">
+              <span className="font-bold uppercase tracking-wider text-[10px] text-emerald-700 mr-1.5">
+                Listening:
+              </span>
+              {liveFixText}
+            </div>
+          )}
+
+          {fixNotice && (
+            <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+              {fixNotice}
+            </div>
+          )}
 
           {showFixInput && (
             <form onSubmit={handleManualFixSubmit} className="mt-2.5 space-y-2">
@@ -605,6 +746,25 @@ export default function VerificationCard({
               </p>
             </div>
           )}
+        </div>
+
+        {/* Optional Unsaved Customer WhatsApp Number */}
+        <div>
+          <label
+            htmlFor="customer-whatsapp-phone"
+            className="block text-[11px] font-medium text-slate-600 mb-1"
+          >
+            Customer WhatsApp (optional, no need to save)
+          </label>
+          <input
+            id="customer-whatsapp-phone"
+            type="tel"
+            inputMode="numeric"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            placeholder="10-digit mobile number e.g. 9876543210"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+          />
         </div>
 
         {/* Action Bar: Download PDF + Send on WhatsApp */}

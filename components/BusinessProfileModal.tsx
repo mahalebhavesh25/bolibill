@@ -28,8 +28,8 @@ export default function BusinessProfileModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
-      businessName: form.businessName.trim() || "Sharma Paint & Hardware",
-      upiId: form.upiId.trim() || "sharmapaints@upi",
+      businessName: form.businessName.trim() || "Mahale Merchants",
+      upiId: form.upiId.trim() || "mahalemerchants@upi",
       phone: form.phone?.trim() || "",
       city: form.city?.trim() || "",
     });
@@ -79,7 +79,7 @@ export default function BusinessProfileModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, businessName: e.target.value }))
               }
-              placeholder="Sharma Paint & Hardware"
+              placeholder="Mahale Merchants"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
               required
             />
@@ -95,7 +95,7 @@ export default function BusinessProfileModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, upiId: e.target.value }))
               }
-              placeholder="sharmapaints@upi"
+              placeholder="mahalemerchants@upi"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
               required
             />

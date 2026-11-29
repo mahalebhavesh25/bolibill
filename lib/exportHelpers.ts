@@ -3,24 +3,12 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import type { Bill, BusinessProfile, ReminderTone } from "./types";
+import { toPdfAscii } from "./voiceParser";
+
+export { toPdfAscii };
 
 export function formatINR(amount: number): string {
   return `Rs. ${Math.round(amount).toLocaleString("en-IN")}`;
-}
-
-/**
- * Ensures strings passed to jsPDF's built-in Helvetica font stay within clean
- * printable ASCII so Devanagari/Unicode glyphs never render as garbled characters.
- */
-export function toPdfAscii(input: string): string {
-  return input
-    .replace(/₹/g, "Rs. ")
-    .replace(/[—–]/g, "-")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[^\x20-\x7E]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 export function buildUpiLink(bill: Bill, profile: BusinessProfile): string {
@@ -29,8 +17,8 @@ export function buildUpiLink(bill: Bill, profile: BusinessProfile): string {
       ? bill.advanceAmount
       : bill.grandTotal;
   const params = new URLSearchParams({
-    pa: profile.upiId || "sharmapaints@upi",
-    pn: profile.businessName || "Sharma Paint & Hardware",
+    pa: profile.upiId || "mahalemerchants@upi",
+    pn: profile.businessName || "Mahale Merchants",
     am: String(Math.max(1, Math.round(payAmount))),
     cu: "INR",
     tn: `${bill.docType} ${bill.billNumber} ${bill.customerName}`.slice(0, 50),
@@ -57,7 +45,7 @@ export async function downloadBillPdf(
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text(toPdfAscii(profile.businessName) || "Sharma Paint & Hardware", 14, 15);
+  doc.text(toPdfAscii(profile.businessName) || "Mahale Merchants", 14, 15);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
@@ -201,7 +189,7 @@ export async function downloadBillPdf(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(75, 85, 99);
-  doc.text(`Payee: ${toPdfAscii(profile.businessName) || "Sharma Paint & Hardware"}`, 58, qrY + 20);
+  doc.text(`Payee: ${toPdfAscii(profile.businessName) || "Mahale Merchants"}`, 58, qrY + 20);
   doc.text(`UPI ID: ${toPdfAscii(profile.upiId)}`, 58, qrY + 26);
   const payableNow =
     bill.advancePct > 0 && bill.docType === "Estimate"
@@ -211,7 +199,19 @@ export async function downloadBillPdf(
   doc.setTextColor(4, 120, 87);
   doc.text(`Payable Now: ${payableNow}`, 58, qrY + 33);
 
-  // Viral footer
+  // Estimate validity note + viral footer
+  if (bill.docType === "Estimate") {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8.5);
+    doc.setTextColor(120, 53, 15);
+    doc.text(
+      "Note: Estimate valid for 7 days. Material rates subject to market change.",
+      pageWidth / 2,
+      281,
+      { align: "center" }
+    );
+  }
+
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(107, 114, 128);
@@ -229,11 +229,24 @@ export async function downloadBillPdf(
   doc.save(`BoliBill-${bill.billNumber}-${safeName || "bill"}.pdf`);
 }
 
+export function normalizeIndianPhone(rawPhone?: string): string | null {
+  if (!rawPhone) return null;
+  const digits = rawPhone.replace(/\D/g, "");
+  if (digits.length === 10) return digits;
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return null;
+}
+
 export function buildWhatsAppShareUrl(
   bill: Bill,
-  profile: BusinessProfile
+  profile: BusinessProfile,
+  customerPhone?: string
 ): string {
-  const upiLink = buildUpiLink(bill, profile);
+  const amountDue =
+    bill.advancePct > 0 && bill.docType === "Estimate"
+      ? bill.advanceAmount
+      : bill.grandTotal;
   const lines = [
     `*${profile.businessName}*`,
     `${bill.docType === "Estimate" ? "Estimate / Anumaan" : "Invoice / Pakka Bill"} *#${bill.billNumber}*${bill.revisionLabel ? ` (${bill.revisionLabel})` : ""}`,
@@ -259,12 +272,16 @@ export function buildWhatsAppShareUrl(
   }
 
   lines.push("");
-  lines.push(`Pay via UPI (${profile.upiId}):`);
-  lines.push(upiLink);
+  lines.push(`UPI ID: ${profile.upiId}`);
+  lines.push(
+    `Amount Due: Rs. ${Math.round(amountDue).toLocaleString("en-IN")} (Scan UPI QR in attached PDF)`
+  );
   lines.push("");
   lines.push("_Made by voice in 15 sec on BoliBill_");
 
-  return `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+  const phoneDigits = normalizeIndianPhone(customerPhone);
+  const base = phoneDigits ? `https://wa.me/91${phoneDigits}` : "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 export function buildReminderText(
@@ -273,21 +290,20 @@ export function buildReminderText(
   tone: ReminderTone
 ): { message: string; speechText: string } {
   const amount = bill.grandTotal.toLocaleString("en-IN");
-  const upiLink = buildUpiLink(bill, profile);
 
   if (tone === "Gentle") {
-    const message = `Namaste ${bill.customerName}, ${profile.businessName} se chhota sa reminder tha — Bill #${bill.billNumber} (₹${amount}) ka payment jab convenient ho UPI par kar dijiyega: ${profile.upiId}\n${upiLink}\nDhanyawad!\n\n_Made by voice in 15 sec on BoliBill_`;
+    const message = `Namaste ${bill.customerName}, ${profile.businessName} se chhota sa reminder tha — Bill #${bill.billNumber} (Rs. ${amount}) ka payment jab convenient ho UPI par kar dijiyega.\nUPI ID: ${profile.upiId}\nAmount Due: Rs. ${amount} (Scan UPI QR in attached PDF)\nDhanyawad!\n\n_Made by voice in 15 sec on BoliBill_`;
     const speechText = `Namaste ${bill.customerName}, ${profile.businessName} se chhota sa reminder tha. Aapka bill ${amount} rupaye pending hai, jab convenient ho UPI par bhej dijiyega. Dhanyawad.`;
     return { message, speechText };
   }
 
   if (tone === "Firm") {
-    const message = `Namaste ${bill.customerName}, ${profile.businessName} ka Bill #${bill.billNumber} (₹${amount}) abhi tak pending hai. Kripya aaj sham tak UPI (${profile.upiId}) par clear kar dein taaki aage ka material dispatch ho sake.\n${upiLink}\n\n_Made by voice in 15 sec on BoliBill_`;
+    const message = `Namaste ${bill.customerName}, ${profile.businessName} ka Bill #${bill.billNumber} (Rs. ${amount}) abhi tak pending hai. Kripya aaj sham tak clear kar dein taaki aage ka material dispatch ho sake.\nUPI ID: ${profile.upiId}\nAmount Due: Rs. ${amount} (Scan UPI QR in attached PDF)\n\n_Made by voice in 15 sec on BoliBill_`;
     const speechText = `Namaste ${bill.customerName}, ${profile.businessName} ka ${amount} rupaye ka bill abhi tak pending hai. Kripya aaj sham tak UPI par payment clear kar dijiye.`;
     return { message, speechText };
   }
 
-  const message = `Namaste ${bill.customerName}, ${profile.businessName} se final follow-up: Bill #${bill.billNumber} ka ₹${amount} kaafi dinon se overdue hai. Aaj hi UPI (${profile.upiId}) par payment complete karein aur screenshot bhej dein.\n${upiLink}\n\n_Made by voice in 15 sec on BoliBill_`;
+  const message = `Namaste ${bill.customerName}, ${profile.businessName} se final follow-up: Bill #${bill.billNumber} ka Rs. ${amount} kaafi dinon se overdue hai. Aaj hi UPI par payment complete karein aur screenshot bhej dein.\nUPI ID: ${profile.upiId}\nAmount Due: Rs. ${amount} (Scan UPI QR in attached PDF)\n\n_Made by voice in 15 sec on BoliBill_`;
   const speechText = `Namaste ${bill.customerName}, ${profile.businessName} se final reminder hai. Aapke ${amount} rupaye kaafi dinon se overdue hain. Kripya aaj hi UPI par payment complete karein.`;
   return { message, speechText };
 }

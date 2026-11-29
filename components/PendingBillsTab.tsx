@@ -20,10 +20,10 @@ import { speakReadback, stopSpeaking } from "@/lib/speech";
 interface PendingBillsTabProps {
   bills: Bill[];
   profile: BusinessProfile;
-  engineMode: "local-zero-key" | "sarvam-cloud";
+  engineMode: "local-zero-key" | "gemini-cloud" | "sarvam-cloud";
   onToggleStatus: (billId: string) => void;
   onSelectBill: (bill: Bill) => void;
-  onAddScope: (bill: Bill, scopeTranscript: string) => void;
+  onAddScope: (bill: Bill, scopeTranscript: string) => void | Promise<void>;
 }
 
 export default function PendingBillsTab({
@@ -61,7 +61,7 @@ export default function PendingBillsTab({
     speakReadback(
       speechText,
       "hi-IN",
-      engineMode,
+      engineMode === "sarvam-cloud" ? "sarvam-cloud" : "local-zero-key",
       () => setIsPlayingVoice(true),
       () => setIsPlayingVoice(false)
     );
@@ -126,7 +126,7 @@ export default function PendingBillsTab({
   const handleScopeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!scopeBill || !scopeText.trim()) return;
-    onAddScope(scopeBill, scopeText.trim());
+    void onAddScope(scopeBill, scopeText.trim());
     setScopeText("");
     setScopeBill(null);
   };
