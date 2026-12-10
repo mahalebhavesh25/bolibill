@@ -61,11 +61,26 @@ All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `proc
 
 ---
 
+## Round 3 Architecture & 60+ Parser Test Proof
+
+| Pillar | What Was Added (Round 3 Backend, Data & Webhooks) | Key Files / Endpoints |
+| :--- | :--- | :--- |
+| **`AB0` Integrity Core & Sandbox** | Integer-paise deterministic arithmetic (`toPaise`, `calculateBillTotals`), canonical SHA-256 seals (`computeBillHash`), and zero-key webhook/payment simulator | `lib/paise.ts`, `lib/integrity.ts`, `POST /api/sandbox/simulate` |
+| **`F1` Embedded SQLite Ledger** | Persistent SQLite schema (`node:sqlite`, `/app/data/bolibill.db` + `/tmp` fallback) with `customers`, `bills`, `payments`, partial repayments (`PARTIAL`/`PAID`), revision diffs (`v1 -> v2`), and idempotent `localStorage` migration | `lib/db.ts`, `lib/ledgerService.ts`, `/api/bills`, `/api/bills/[id]`, `/api/bills/[id]/payment`, `/api/bills/sync` |
+| **`F2`/`F3` Rate Memory & Voice Ledger** | 8 pre-seeded contractor items, automatic rate-memory upsert & price-change alerts, `Rate TBD` safe exclusions, spoken ledger queries, customer disambiguation, `"Haan"`/`"Undo"` classifier & morning audio briefing | `lib/rateMemory.ts`, `lib/voiceParser.ts`, `GET /api/ledger/briefing` |
+| **`F4`/`F5` Native PDF, `bulbul:v4-flash` & Metrics** | Bundled `NotoSansDevanagari-Regular.ttf` native-script support, SHA-256 `shortSeal` + verification QR on PDFs, `bulbul:v4-flash` TTS fallback chain, SQLite telemetry + CSV export | `public/fonts/NotoSansDevanagari-Regular.ttf`, `lib/exportHelpers.ts`, `/api/voice`, `/api/metrics`, `/api/health` |
+| **`AB4`/`AB2` Keyterm STT & Language Bridge** | Top-50 SQLite material keyterm biasing for Sarvam `saaras:v4` (`codemix`) and 5-language (`en`/`hi`/`mr`/`kn`/`ta`) numeric-locked translation bridge + dual-language PDF output | `lib/tradeVocabulary.ts`, `lib/translateBridge.ts`, `POST /api/parse` |
+| **`AB1`/`AB3`/`AB5` WhatsApp Bot, Seal & UPI** | Two-way Meta WhatsApp Cloud API bot (`wamid` dedupe, HMAC verify, forwarded customer orders, interactive replies), cryptographic Scope-Lock `/approve`, Razorpay/UPI HMAC reconciliation & regional voice-note nudges | `/api/whatsapp/webhook`, `/api/whatsapp/messages`, `/api/bills/[id]/approve`, `/api/payments/webhook`, `/api/nudges/dispatch` |
+| **`F0` CI & Automated Benchmark** | 69+ automated Vitest tests covering pan-India dialects, Indian fractions, ledger intents, SHA-256 seals, SQLite partial payments, and zero-key fallback webhooks + GitHub Actions CI | `.github/workflows/ci.yml`, `lib/*.test.ts`, `app/api/*.test.ts` |
+
+---
+
 ## Local Development & Verification
 
 ```bash
 npm install
-npm test        # Runs Vitest unit suite for lib/voiceParser.ts
-npm run build   # Production Next.js build
-npm run dev     # Starts dev server on http://localhost:3000
+npx tsc --noEmit # TypeScript type verification (0 errors)
+npm test         # Runs 60+ Vitest tests across parser, integrity, rate-memory, translation & APIs
+npm run build    # Production Next.js build
+npm run dev      # Starts dev server on http://localhost:3000
 ```

@@ -1,7 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfiguredApiKey } from "@/lib/env";
+import { callSarvamTts, normalizeSarvamLang } from "@/lib/sarvamTts";
+import { getTopTradeKeyterms } from "@/lib/tradeVocabulary";
+import { normalizeTargetLanguage } from "@/lib/translateBridge";
+import { detectTranscriptLanguage } from "@/lib/voiceParser";
 
 export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const hasSarvamKey = Boolean(getConfiguredApiKey("SARVAM_API_KEY"));
+  const keyterms = getTopTradeKeyterms(50);
+  return NextResponse.json(
+    {
+      ok: true,
+      mode: hasSarvamKey ? "cloud" : "local-zero-key",
+      keyterms,
+    },
+    { status: 200 }
+  );
+}
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
@@ -21,45 +38,10 @@ function isRateLimited(ip: string): boolean {
   return false;
 }
 
-async function callSarvamTts(apiKey: string, text: string, language: string) {
-  const langCode = language === "en-IN" ? "en-IN" : "hi-IN";
-
-  // Attempt 1: bulbul:v2 (classic speaker anushka)
-  let res = await fetch("https://api.sarvam.ai/text-to-speech", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "api-subscription-key": apiKey,
-    },
-    body: JSON.stringify({
-      inputs: [text.slice(0, 500)],
-      target_language_code: langCode,
-      speaker: "anushka",
-      model: "bulbul:v2",
-      enable_preprocessing: true,
-    }),
-  });
-
-  // Attempt 2: bulbul:v3 fallback if v2 is unavailable/deprecated
-  if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
-    res = await fetch("https://api.sarvam.ai/text-to-speech", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": apiKey,
-      },
-      body: JSON.stringify({
-        text: text.slice(0, 500),
-        target_language_code: langCode,
-        speaker: "shubh",
-        model: "bulbul:v3",
-      }),
-    });
-  }
-
-  return res;
-}
-
+/**
+ * Calls Sarvam STT using saaras:v4 (mode: "codemix") biased with the merchant's
+ * top-50 recurring trade keyterms, falling back gracefully to saarika:v2.5 / saaras:v3.
+ */
 async function callSarvamStt(
   apiKey: string,
   audioBytes: ArrayBuffer,
@@ -75,35 +57,55 @@ async function callSarvamStt(
         ? "ogg"
         : "webm";
 
-  const buildForm = (model: string) => {
+  const keyterms = getTopTradeKeyterms(50);
+
+  const buildForm = (model: string, withKeyterms: boolean) => {
     const form = new FormData();
     const audioFile = new File([audioBytes], `recording.${ext}`, { type: cleanMime });
     form.append("file", audioFile);
     form.append("model", model);
-    if (language && language !== "unknown") {
-      form.append("language_code", language);
+    const isAuto = !language || language === "auto" || language === "unknown";
+    if (isAuto) {
+      form.append("language_code", "unknown");
+    } else {
+      form.append("language_code", normalizeSarvamLang(language));
     }
-    if (model.startsWith("saaras:")) {
+    if (model.startsWith("saaras:v4")) {
+      form.append("mode", "codemix");
+      if (withKeyterms && keyterms.length > 0) {
+        form.append("prompt", keyterms.join(", "));
+      }
+    } else if (model.startsWith("saaras:")) {
       form.append("mode", "transcribe");
     }
     return form;
   };
 
+  // Attempt 1: saaras:v4 (codemix + top-50 keyterms)
   let res = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",
-    headers: {
-      "api-subscription-key": apiKey,
-    },
-    body: buildForm("saarika:v2.5"),
+    headers: { "api-subscription-key": apiKey },
+    body: buildForm("saaras:v4", true),
+    signal: AbortSignal.timeout(8000),
   });
 
+  // Attempt 2: saarika:v2.5 fallback
   if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
     res = await fetch("https://api.sarvam.ai/speech-to-text", {
       method: "POST",
-      headers: {
-        "api-subscription-key": apiKey,
-      },
-      body: buildForm("saaras:v3"),
+      headers: { "api-subscription-key": apiKey },
+      body: buildForm("saarika:v2.5", false),
+      signal: AbortSignal.timeout(8000),
+    });
+  }
+
+  // Attempt 3: saaras:v3 fallback
+  if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
+    res = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: { "api-subscription-key": apiKey },
+      body: buildForm("saaras:v3", false),
+      signal: AbortSignal.timeout(8000),
     });
   }
 
@@ -111,11 +113,11 @@ async function callSarvamStt(
 }
 
 /**
- * Dual-mode voice endpoint:
+ * Dual-mode voice endpoint (F4 & AB4):
  * - Zero-Key Mode (default): If SARVAM_API_KEY is unset, returns HTTP 200
- *   { mode: "local-zero-key" } so the client runs 100% locally via Web Speech API + lib/voiceParser.ts.
- * - Cloud Mode: Lazy-checks process.env.SARVAM_API_KEY inside the handler and proxies
- *   STT or TTS requests to Sarvam AI without ever exposing keys to the browser.
+ *   { mode: "local-zero-key" } so the client runs locally via Web Speech API + deterministic parser.
+ * - Cloud Mode: Lazy-checks process.env.SARVAM_API_KEY and calls Sarvam bulbul:v4-flash TTS /
+ *   saaras:v4 STT (with top-50 SQLite trade keyterms) and graceful fallback chain.
  */
 export async function POST(req: NextRequest) {
   const apiKey = getConfiguredApiKey("SARVAM_API_KEY");
@@ -125,6 +127,7 @@ export async function POST(req: NextRequest) {
       {
         mode: "local-zero-key",
         message: "Running in local zero-key mode (Web Speech API + deterministic parser).",
+        keytermCount: getTopTradeKeyterms(50).length,
       },
       { status: 200 }
     );
@@ -142,7 +145,6 @@ export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get("content-type") || "";
 
-    // TTS JSON request: { action: "tts", text, language }
     if (contentType.includes("application/json")) {
       const body = (await req.json()) as {
         action?: string;
@@ -185,7 +187,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // STT Multipart Audio upload
     if (contentType.includes("multipart/form-data")) {
       const incomingForm = await req.formData();
       const file = incomingForm.get("file");
@@ -223,11 +224,19 @@ export async function POST(req: NextRequest) {
         language_code?: string;
       };
 
+      const transcript = sttJson.transcript || "";
+      const rawLangCode = sttJson.language_code;
+      const detectedLang =
+        rawLangCode && rawLangCode !== "unknown"
+          ? normalizeTargetLanguage(rawLangCode)
+          : detectTranscriptLanguage(transcript);
+
       return NextResponse.json(
         {
           mode: "sarvam-cloud",
-          transcript: sttJson.transcript || "",
-          language: sttJson.language_code || "hi-IN",
+          transcript,
+          language: rawLangCode && rawLangCode !== "unknown" ? rawLangCode : "hi-IN",
+          detectedLang,
         },
         { status: 200 }
       );
@@ -235,7 +244,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ mode: "sarvam-cloud", ok: true }, { status: 200 });
   } catch (err) {
-    // Graceful degradation: never crash with 500 if upstream is unreachable
     return NextResponse.json(
       {
         mode: "local-zero-key",

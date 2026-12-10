@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
 import { getConfiguredApiKey } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -28,9 +29,20 @@ export async function GET() {
           ? "AI Voice · Gemini Cloud"
           : "Local Voice · Zero-Key";
 
+  let dbStatus: "sqlite" | "unavailable" = "sqlite";
+  try {
+    getDb().prepare("SELECT 1 AS ok").get();
+  } catch {
+    dbStatus = "unavailable";
+  }
+
   return NextResponse.json(
     {
       ok: true,
+      status: "ok",
+      mode: hasSarvamKey || hasGeminiKey ? "cloud" : "local-zero-key",
+      db: dbStatus,
+      features: ["F0-F5", "AB0-AB5"],
       engine,
       voiceEngine,
       parseEngine,

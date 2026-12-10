@@ -1,4 +1,14 @@
-import type { Bill, BillItem, BillLanguage, DocType, ParseResult } from "./types";
+import { calculateBillTotals } from "./paise";
+import type {
+  Bill,
+  BillItem,
+  BillLanguage,
+  ConfirmationCommand,
+  CustomerRecord,
+  DocType,
+  ParseResult,
+  TargetLanguage,
+} from "./types";
 
 /**
  * Known Indian trade units recognized in contractor/hardware speech.
@@ -8,6 +18,8 @@ const UNIT_ALIASES: Record<string, string> = {
   bucket: "bucket",
   buckets: "bucket",
   balti: "bucket",
+  badli: "bucket",
+  badlya: "bucket",
   dabba: "dabba",
   dabbe: "dabba",
   box: "dabba",
@@ -42,6 +54,7 @@ const UNIT_ALIASES: Record<string, string> = {
   bag: "bag",
   bags: "bag",
   bori: "bag",
+  goni: "bag",
   katta: "bag",
   litre: "litre",
   litres: "litre",
@@ -157,6 +170,7 @@ const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
   [/प्रतिशत|परसेंट/g, "percent"],
   [/शून्य/g, "shunya"],
   [/(?<![\u0900-\u097F])एक(?![\u0900-\u097F])/g, "ek"],
+  [/(?<![\u0900-\u097F])दोन(?![\u0900-\u097F])/g, "do"],
   [/(?<![\u0900-\u097F])दो(?![\u0900-\u097F])/g, "do"],
   [/तीन/g, "teen"],
   [/(?<![\u0900-\u097F])चार(?![\u0900-\u097F])/g, "chaar"],
@@ -182,31 +196,32 @@ const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
   [/चालीस/g, "chalis"],
   [/थाउजेंड|थाउज़ेंड|थाउजंड/g, "hazaar"],
   [/हंड्रेड|हन्ड्रेड/g, "sau"],
-  [/बकेट|बकेत|बाल्टी/g, "bucket"],
+  [/बकेट्स|बकेट|बकेत|बाल्टी|बादली/g, "bucket"],
   [/डब्बा|डिब्बा/g, "dabba"],
   [/पेटी/g, "peti"],
   [/कॉइल/g, "coil"],
   [/स्क्वेयर\s*फीट/g, "sqft"],
   [/रनिंग\s*फीट/g, "running feet"],
-  [/दिन/g, "din"],
-  [/पीस/g, "piece"],
-  [/इच|ईच/g, "each"],
+  [/दिन|दिवस/g, "din"],
+  [/पीस|नग/g, "piece"],
+  [/इच|ईच|प्रत्येकी|प्रत्येक/g, "each"],
   [/इंच/g, "inch"],
   [/टोटल/g, "total"],
   [/रेट/g, "rate"],
   [/ओनली/g, "only"],
   [/पर\s+(?=बकेट|पीस|स्क्वेयर|केजी|किलो|बैग|लीटर|bucket|piece|sqft|kg|bag|litre|unit)/g, "per"],
   [/किलो/g, "kg"],
-  [/बैग|बोरी/g, "bag"],
+  [/बैग|बोरी|गोणी/g, "bag"],
   [/लीटर/g, "litre"],
-  [/एस्टीमेट|एस्टिमेट|इस्टीमेट/g, "estimate"],
+  [/एस्टीमेट|एस्टिमेट|इस्टीमेट|अंदाजपत्रक/g, "estimate"],
   [/अनुमान/g, "anumaan"],
   [/इनवॉइस|इन्वॉइस/g, "invoice"],
   [/बिल/g, "bill"],
-  [/बनाओ/g, "banao"],
+  [/बनाओ|बनवा|बनव/g, "banao"],
   [/जीके|जी\s+के/g, "ji ke"],
-  [/जी\s+का/g, "ji ka"],
+  [/जी\s+का|यांचे|यांचा/g, "ji ka"],
   [/जी\s+की/g, "ji ki"],
+  [/(?<![\u0900-\u097F])जी(?![\u0900-\u097F])/g, "ji"],
   [/(?<![\u0900-\u097F])के(?![\u0900-\u097F])/g, "ke"],
   [/(?<![\u0900-\u097F])का(?![\u0900-\u097F])/g, "ka"],
   [/(?<![\u0900-\u097F])की(?![\u0900-\u097F])/g, "ki"],
@@ -230,9 +245,25 @@ const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
   [/रॉयल|रोयाल/g, "Royale"],
   [/एशियन\s*पेंट्स?/g, "Asian Paints"],
   [/वॉटरप्रूफिंग/g, "waterproofing"],
+  [/फिनोलेक्स/g, "Finolex"],
+  [/एंकर/g, "Anchor"],
+  [/अल्ट्राटेक/g, "Ultratech"],
   [/भावेश/g, "Bhavesh"],
   [/रमेश/g, "Ramesh"],
   [/सुरेश/g, "Suresh"],
+  [/(?<![\u0900-\u097F])ने(?![\u0900-\u097F])/g, "ne"],
+  [/(?<![\u0900-\u097F])किया(?![\u0900-\u097F])/g, "kiya"],
+  [/(?<![\u0900-\u097F])(?:जमा|दिया|दिए)(?![\u0900-\u097F])/g, "jama"],
+  [/(?<![\u0900-\u097F])बाकी(?![\u0900-\u097F])/g, "baaki"],
+  [/(?<![\u0900-\u097F])आज(?![\u0900-\u097F])/g, "aaj"],
+  [/(?<![\u0900-\u097F])कुल(?![\u0900-\u097F])/g, "kul"],
+  [/(?<![\u0900-\u097F])सेल(?![\u0900-\u097F])/g, "sale"],
+  [/(?<![\u0900-\u097F])(?:हां|हाँ)(?![\u0900-\u097F])/g, "haan"],
+  [/सही\s*है/g, "sahi hai"],
+  [/ठीक\s*है|ठिक\s*है/g, "theek hai"],
+  [/भेज\s*दो/g, "bhej do"],
+  [/वापस\s*करो/g, "wapas karo"],
+  [/पिछला/g, "pichla"],
   [/[।॥]+/g, ","],
 ];
 
@@ -258,47 +289,25 @@ function makeId(prefix = "item"): string {
  * are computed strictly in TypeScript code.
  */
 export function recalculateBill(bill: Bill): Bill {
-  const items: BillItem[] = bill.items.map((item) => {
-    const qty = Number.isFinite(item.qty) && item.qty >= 0 ? item.qty : 0;
-    const rate = Number.isFinite(item.rate) && item.rate >= 0 ? item.rate : 0;
-    const subtotal = Math.round(qty * rate);
-
-    let needsReview = false;
-    let warning: string | undefined;
-
-    if (qty <= 0) {
-      needsReview = true;
-      warning = "Qty missing — confirm count";
-    } else if (rate <= 0) {
-      needsReview = true;
-      warning = "Rate missing — tap to enter ₹";
-    }
-
-    return {
-      ...item,
-      qty,
-      rate,
-      subtotal,
-      needsReview,
-      warning,
-    };
+  const totals = calculateBillTotals(bill.items, {
+    gstEnabled: bill.gstEnabled,
+    advancePercent: bill.advancePct,
+    paidPaise: bill.paidPaise,
   });
 
-  const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
-  const gstAmount = bill.gstEnabled ? Math.round(subtotal * 0.18) : 0;
-  const grandTotal = subtotal + gstAmount;
   const advancePct = Math.max(0, Math.min(100, Math.round(bill.advancePct || 0)));
-  const advanceAmount = Math.round((grandTotal * advancePct) / 100);
-  const highValueWarning = grandTotal > HIGH_VALUE_THRESHOLD;
+  const highValueWarning = totals.grandTotal > HIGH_VALUE_THRESHOLD;
 
   return {
     ...bill,
-    items,
-    subtotal,
-    gstAmount,
-    grandTotal,
+    items: totals.items,
+    subtotal: totals.subtotal,
+    gstAmount: totals.gstAmount,
+    grandTotal: totals.grandTotal,
     advancePct,
-    advanceAmount,
+    advanceAmount: totals.advanceAmount,
+    paidPaise: totals.paidPaise,
+    balanceDuePaise: totals.balanceDuePaise,
     highValueWarning,
     updatedAt: new Date().toISOString(),
   };
@@ -421,11 +430,76 @@ export function normalizeIndianNumbers(input: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Deterministic pan-India transcript language detector (Upgrade 1):
+ * Inspects native Unicode script blocks + Marathi/Hinglish lexical markers.
+ */
+export function detectTranscriptLanguage(text: string): TargetLanguage {
+  const raw = String(text || "").trim();
+  if (!raw) return "hi";
+
+  // 1. Kannada Unicode block
+  if (/[\u0C80-\u0CFF]/.test(raw)) return "kn";
+
+  // 2. Tamil Unicode block
+  if (/[\u0B80-\u0BFF]/.test(raw)) return "ta";
+
+  // 3. Marathi markers (Devanagari Marathi or Romanized Marathi)
+  const marathiScriptRegex =
+    /(?:आहे|आहेत|बनव|बनवा|प्रत्येकी|भाऊ|यांचे|यांचा|त्यांचे|बादली|गोणी|नग|साठी|कृपया|अंदाजपत्रक|(?<![\u0900-\u097F])दोन(?![\u0900-\u097F]))/;
+  const marathiRomanRegex =
+    /\b(aahe|aahet|ahe|banav|banva|pratyeki|don|bhau|yaanche|yancha|yanche|tyanche|kade|sathi|madhe|badli|goni|divas|krupaya)\b/i;
+
+  if (marathiScriptRegex.test(raw) || marathiRomanRegex.test(raw)) {
+    return "mr";
+  }
+
+  // 4. Devanagari Hindi or Hinglish markers
+  if (/[\u0900-\u097F]/.test(raw)) return "hi";
+
+  const hinglishMarkers =
+    /\b(ka|ke|ki|banao|bhejo|lagao|hata|nahi|kar\s+do|karo|aur|dabba|peti|din|aadha|hazaar|lakh|saade|dedh|dhai|sawa|rupaye|mein|liye|chahiye|jama|baaki|kitna)\b/i;
+  if (hinglishMarkers.test(raw)) return "hi";
+
+  // 5. Pure English
+  return "en";
+}
+
+export function getShortLanguageLabel(lang?: string | null): string {
+  switch (String(lang || "hi").toLowerCase().split("-")[0]) {
+    case "mr":
+      return "Marathi";
+    case "kn":
+      return "Kannada";
+    case "ta":
+      return "Tamil";
+    case "en":
+      return "English";
+    case "hi":
+    default:
+      return "Hindi";
+  }
+}
+
+export function getLanguageChipLabel(lang?: string | null): string {
+  switch (String(lang || "hi").toLowerCase().split("-")[0]) {
+    case "mr":
+      return "मराठी";
+    case "kn":
+      return "ಕನ್ನಡ";
+    case "ta":
+      return "தமிழ்";
+    case "en":
+      return "English";
+    case "hi":
+    default:
+      return "हिन्दी";
+  }
+}
+
 function detectLanguage(rawTranscript: string): BillLanguage {
-  if (/[\u0900-\u097F]/.test(rawTranscript)) return "hi-IN";
-  const hindiMarkers =
-    /\b(ka|ke|ki|banao|bhejo|lagao|hata|nahi|kar\s+do|karo|aur|dabba|peti|din|aadha|hazaar|lakh|saade|dedh|dhai|sawa|rupaye|mein|liye|chahiye)\b/i;
-  return hindiMarkers.test(rawTranscript) ? "hi-IN" : "en-IN";
+  const detected = detectTranscriptLanguage(rawTranscript);
+  return detected === "en" ? "en-IN" : "hi-IN";
 }
 
 function detectDocType(transcript: string, fallback: DocType = "Estimate"): DocType {
@@ -470,15 +544,33 @@ function detectAdvancePct(transcript: string, current?: number): number {
   return current ?? 0;
 }
 
+const REGIONAL_CUSTOMER_ALIASES: Record<string, string> = {
+  "சுரேஷ்": "Suresh",
+  "ரமேஷ்": "Ramesh",
+  "குலಕರ್ಣி": "Kulkarni",
+  "ரமேஷ் ஜி": "Ramesh ji",
+  "ರಮೇಶ್": "Ramesh",
+  "ಕುಲಕರ್ಣಿ": "Kulkarni",
+  "ಸುரேಶ್": "Suresh",
+  "सुनील": "Sunil",
+  "अनिल": "Anil",
+  "देशमुख": "Deshmukh",
+  "पाटील": "Patil",
+};
+
 function extractCustomerAndBody(normalized: string): {
   customerName: string;
   body: string;
 } {
   // Look for patterns like:
   // "Ramesh ji ke 2BHK painting ka estimate banao: <items>"
-  // "Suresh electrician ka bill banao: <items>"
-  // "Ramesh ji ke bill mein <items>"
-  let working = normalized.trim();
+  // "KeytermTest Shop: Neon Primer 2 bucket 1500 each"
+  // "Ramesh ji 4 bucket Royale 3200"
+  // "சுரேஷ் Anchor switches 2 peti 1920 each"
+  let working = normalized
+    .trim()
+    .replace(/\s+(?:banav|banava|banao|banado|kara|kardo|kar\s+do|dya)\s*$/i, "")
+    .trim();
   let customerName = "";
 
   // Check if there is a colon separating header from items
@@ -486,27 +578,69 @@ function extractCustomerAndBody(normalized: string): {
   if (colonIdx !== -1 && colonIdx < 90) {
     const header = working.slice(0, colonIdx).trim();
     const rest = working.slice(colonIdx + 1).trim();
-    const custMatch = header.match(/^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ke|ka|ki|for)\b/i);
+    const custMatch = header.match(
+      /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ke|ka|ki|for|sathi|kade|yanchya|yanche|yaanche|cha|chi|che)\b/i
+    );
     if (custMatch) {
       customerName = titleCaseCustomer(custMatch[1]);
+    } else if (!/\d/.test(header) && header.split(/\s+/).length <= 5) {
+      const strippedHeader = header
+        .replace(/\s+(?:ka|ke|ki)?\s*(?:bill|estimate|invoice|quotation|order)\s*$/i, "")
+        .trim();
+      if (strippedHeader.length >= 2) {
+        customerName =
+          REGIONAL_CUSTOMER_ALIASES[strippedHeader] ||
+          titleCaseCustomer(strippedHeader);
+      }
     }
     working = rest;
   } else {
-    // No colon: check leading "... banao" or "... bill mein"
+    // No colon: check leading "... banao/banav" or "... sathi/bill mein"
     const introMatch = working.match(
-      /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ke|ka|ki)\s+(?:[^,.;:]*?\b(?:estimate|bill|invoice|quotation)\b\s*(?:banao|banado|bna|mein|me)?)\s*(.*)$/i
+      /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ke|ka|ki|sathi|kade|yanchya|yanche|yaanche|cha|chi|che)\s+(?:[^,.;:]*?\b(?:estimate|bill|invoice|quotation)\b\s*(?:banao|banado|banav|banava|bna|mein|me|kara)?)\s*(.*)$/i
     );
     if (introMatch) {
       customerName = titleCaseCustomer(introMatch[1]);
       working = introMatch[2].trim();
     } else {
-      const simpleCust = working.match(/^([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s+(?:ke|ka|ki)\s+(?:bill|estimate)\s*(.*)$/i);
-      if (simpleCust) {
-        customerName = titleCaseCustomer(simpleCust[1]);
-        working = simpleCust[2].trim();
+      const marathiDirectCust = working.match(
+        /^([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s+(?:sathi|kade|yanchya|yanche|yaanche)\s+(.+)$/i
+      );
+      if (marathiDirectCust) {
+        customerName = titleCaseCustomer(marathiDirectCust[1]);
+        working = marathiDirectCust[2].trim();
+      } else {
+        const simpleCust = working.match(
+          /^([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s+(?:ke|ka|ki)\s+(?:bill|estimate)\s*(.*)$/i
+        );
+        if (simpleCust) {
+          customerName = titleCaseCustomer(simpleCust[1]);
+          working = simpleCust[2].trim();
+        } else {
+          const directHonorific = working.match(
+            /^([A-Za-z][A-Za-z0-9\s.]{1,35}?\s+(?:ji|sir|bhau|saheb|bhai|madam))\s+(?=(?:\d|[A-Za-z].*\d))(.*)$/i
+          );
+          if (directHonorific) {
+            customerName = titleCaseCustomer(directHonorific[1]);
+            working = directHonorific[2].trim();
+          } else {
+            const regionalPrefix = working.match(
+              /^([\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]+(?:\s+(?:ji|सर|भाऊ|ಅವರು|அவர்கள்))?)\s+(?=[A-Za-z].*\d)(.+)$/
+            );
+            if (regionalPrefix) {
+              const rawName = regionalPrefix[1].trim();
+              customerName = REGIONAL_CUSTOMER_ALIASES[rawName] || rawName;
+              working = regionalPrefix[2].trim();
+            }
+          }
+        }
       }
     }
   }
+
+  working = working
+    .replace(/\s+(?:banav|banava|banao|banado|kara|kardo|kar\s+do|dya)\s*$/i, "")
+    .trim();
 
   return {
     customerName: customerName || "Walk-in Customer",
@@ -547,7 +681,7 @@ function cleanItemName(raw: string): string {
     .join(" ");
 }
 
-function normalizeUnit(rawUnit?: string): string {
+export function normalizeUnit(rawUnit?: string): string {
   if (!rawUnit) return "unit";
   const key = rawUnit.toLowerCase().replace(/\s+/g, " ").trim();
   return UNIT_ALIASES[key] || key;
@@ -723,15 +857,19 @@ function parseItemClause(clause: string): BillItem | null {
   text = text
     .replace(/\b\d+(?:\.\d+)?\s*%\s*(?:advance|peshgi|token)\b/gi, "")
     .replace(/\b(?:aadha|adha|half)\s+advance\b/gi, "")
-    .replace(/\b(?:gst\s*(?:lagao|laga\s*do|hata\s*do|hatao|add|off)|no\s+gst|with\s+gst)\b/gi, "")
+    .replace(
+      /\b(?:\d+(?:\.\d+)?\s*%\s*gst|gst\s*(?:\d+(?:\.\d+)?\s*%|\b(?:lagao|laga\s*do|hata\s*do|hatao|add|off|include|on))|(?:no|without|with|plus|bina)\s+gst)\b/gi,
+      ""
+    )
+    .replace(/\b(?:banav|banava|banao|banado|kara|kardo|dya)\s*$/i, "")
     .replace(/^[\s,.\-—–]+|[\s,.\-—–]+$/g, "")
     .trim();
 
   if (!text) return null;
 
-  // Pattern 1: "<name> <qty> <unit> <rate> [each]"
+  // Pattern 1: "<name> <qty> <unit> <rate> [each|pratyeki]"
   const p1 = new RegExp(
-    `^(.+?)\\s+(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|per\\s+${UNIT_PATTERN}|ka|ke))?$`,
+    `^(.+?)\\s+(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|per\\s+${UNIT_PATTERN}|ka|ke))?$`,
     "i"
   );
   const m1 = text.match(p1);
@@ -751,9 +889,9 @@ function parseItemClause(clause: string): BillItem | null {
     };
   }
 
-  // Pattern 2: "<qty> <unit> <name> <rate> [each]"
+  // Pattern 2: "<qty> <unit> <name> <rate> [each|pratyeki]"
   const p2 = new RegExp(
-    `^(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(.+?)\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|ka|ke))?$`,
+    `^(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(.+?)\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|ka|ke))?$`,
     "i"
   );
   const m2 = text.match(p2);
@@ -775,7 +913,7 @@ function parseItemClause(clause: string): BillItem | null {
 
   // Pattern 3: "<name> <unit> <rate>" (implicit qty = 1, e.g. "extra primer bucket 1200")
   const p3 = new RegExp(
-    `^(.+?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|ka|ke))?$`,
+    `^(.+?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|ka|ke))?$`,
     "i"
   );
   const m3 = text.match(p3);
@@ -861,11 +999,11 @@ function splitClauses(body: string): string[] {
   // Collapse "nahi, 4 nahi 5..." -> "nahi 4 nahi 5..." before splitting on commas,
   // and split unpunctuated speech transitions after complete "<qty> <unit> <rate> [each]" or "<item> <price>" clauses.
   const unitRateBoundary = new RegExp(
-    `(\\b\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})\\s+(?:(?:@|at|rate)\\s*)?\\d+(?:\\.\\d+)?(?:\\s*(?:each|per\\s+(?:${UNIT_PATTERN})|ka|ke))?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|badal\\b)[A-Za-z\\d])`,
+    `(\\b\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})\\s+(?:(?:@|at|rate)\\s*)?\\d+(?:\\.\\d+)?(?:\\s*(?:each|pratyeki|prati|per\\s+(?:${UNIT_PATTERN})|ka|ke))?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|pratyeki\\b|prati\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|karo\\b|kardo\\b|badal\\b|add\\b|jodo\\b|daal\\b)[A-Za-z\\d])`,
     "gi"
   );
   const lumpSumBoundary = new RegExp(
-    `(\\b[A-Za-z][A-Za-z0-9\\s]{1,30}?\\s+\\d{3,}(?:\\.\\d+)?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|badal\\b|gst\\b|${UNIT_PATTERN}\\b)[A-Za-z]{2,}(?:\\s+[A-Za-z0-9]+)*\\s+\\d)`,
+    `(\\b[A-Za-z][A-Za-z0-9\\s]{1,30}?\\s+\\d{3,}(?:\\.\\d+)?)\\s+(?=(?!nahi\\b|na\\b|not\\b|instead\\b|each\\b|pratyeki\\b|prati\\b|per\\b|total\\b|only\\b|percent\\b|advance\\b|kar\\b|badal\\b|gst\\b|${UNIT_PATTERN}\\b)[A-Za-z]{2,}(?:\\s+[A-Za-z0-9]+)*\\s+\\d)`,
     "gi"
   );
 
@@ -883,7 +1021,7 @@ function splitClauses(body: string): string[] {
   // Re-attach comma-split fragments of a single item (e.g. "Royal, 5 buckets, 3200 each")
   const pureQtyUnitRegex = new RegExp(`^\\d+(?:\\.\\d+)?\\s+(?:${UNIT_PATTERN})$`, "i");
   const pureRateRegex = new RegExp(
-    `^(?:@|at|rate)?\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:each|inch|per\\s+(?:${UNIT_PATTERN})|ka|ke|total|only))?$`,
+    `^(?:@|at|rate)?\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:each|pratyeki|prati|inch|per\\s+(?:${UNIT_PATTERN})|ka|ke|total|only))?$`,
     "i"
   );
   const hasCompleteUnitRateRegex = new RegExp(
@@ -1162,4 +1300,248 @@ export function applyVoiceFix(bill: Bill, fixTranscript: string): ParseResult {
     warnings: buildWarnings(recalculated),
     readbackText: buildReadbackText(recalculated),
   };
+}
+
+export type LedgerIntent =
+  | {
+      type: "record_payment";
+      customerQuery: string;
+      amountRupees: number;
+      amountPaise: number;
+      mode: string;
+    }
+  | {
+      type: "customer_balance";
+      customerQuery: string;
+    }
+  | {
+      type: "daily_sale";
+    }
+  | {
+      type: "pending_summary";
+    }
+  | {
+      type: "send_reminder";
+      customerQuery?: string;
+    }
+  | {
+      type: "bill_parse";
+    };
+
+/**
+ * Detects spoken ledger queries, daily sales checks, or partial payment updates
+ * before defaulting to new-bill extraction.
+ */
+export function detectLedgerIntent(transcript: string): LedgerIntent {
+  const normalized = normalizeIndianNumbers(transcript).trim();
+  if (!normalized) return { type: "bill_parse" };
+
+  // 1. Partial or full repayment:
+  //    "Ramesh ji ne 5,000 jama kiya", "Suresh paid 2500 via UPI", "Bhavesh ne 1500 cash diya"
+  const payMatchHi = normalized.match(
+    /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ne|se)\s+(\d+(?:\.\d+)?)\s*(?:rs|rupaye|rupees)?\s*(?:cash|upi|gpay|phonepe|paytm|bank)?\s*(?:jama|paid|diya|diye|mila|received|bheja)(?:\s+(?:kiya|kiye|hai|hain|via\s+\w+))?/i
+  );
+  if (payMatchHi) {
+    const amountRupees = Number(payMatchHi[2]);
+    if (Number.isFinite(amountRupees) && amountRupees > 0) {
+      const mode = /\b(upi|gpay|phonepe|paytm|online)\b/i.test(normalized)
+        ? "UPI"
+        : /\b(cash|nagad)\b/i.test(normalized)
+          ? "Cash"
+          : "Cash";
+      return {
+        type: "record_payment",
+        customerQuery: titleCaseCustomer(payMatchHi[1]),
+        amountRupees,
+        amountPaise: Math.round(amountRupees * 100),
+        mode,
+      };
+    }
+  }
+
+  const payMatchEn = normalized.match(
+    /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:paid|deposited|sent|cleared)\s+(\d+(?:\.\d+)?)(?:\s*(?:rs|rupees|via\s+\w+|[a-z]+))*/i
+  );
+  if (payMatchEn) {
+    const amountRupees = Number(payMatchEn[2]);
+    if (Number.isFinite(amountRupees) && amountRupees > 0) {
+      const mode = /\b(upi|gpay|phonepe|paytm|online)\b/i.test(normalized)
+        ? "UPI"
+        : "Cash";
+      return {
+        type: "record_payment",
+        customerQuery: titleCaseCustomer(payMatchEn[1]),
+        amountRupees,
+        amountPaise: Math.round(amountRupees * 100),
+        mode,
+      };
+    }
+  }
+
+  // 2. Daily sales check: "Aaj ki kul sale?", "Today's total sale"
+  if (
+    /\b(?:aaj|today|todays|today's)\b.*\b(?:sale|kamai|bikri|hisaab|hisab|billing)\b/i.test(
+      normalized
+    ) &&
+    !/\b(estimate|bill\s+banao|bucket|coil|bag)\b/i.test(normalized)
+  ) {
+    return { type: "daily_sale" };
+  }
+
+  // 3. Customer balance query: "Ramesh ji ka kitna baaki hai?", "Suresh ka udhaar kitna hai"
+  const balMatch = normalized.match(
+    /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ka|ke|ki)\s+(?:kitna\s+)?(?:baaki|baki|udhaar|udhar|balance|pending|due)/i
+  );
+  if (balMatch && !/\b(?:banao|estimate|invoice)\b/i.test(normalized)) {
+    return {
+      type: "customer_balance",
+      customerQuery: titleCaseCustomer(balMatch[1]),
+    };
+  }
+
+  const balEnMatch = normalized.match(
+    /\b(?:balance|pending|udhaar|due)\s+(?:for|of)\s+([A-Za-z][A-Za-z0-9\s.]{1,40})$/i
+  );
+  if (balEnMatch) {
+    return {
+      type: "customer_balance",
+      customerQuery: titleCaseCustomer(balEnMatch[1]),
+    };
+  }
+
+  // 4. Overall pending summary: "Kitna udhaar baaki hai?"
+  if (
+    /\b(?:kitna|total)\b.*\b(?:udhaar|udhar|baaki|baki|pending)\b/i.test(normalized) &&
+    !/\b(?:banao|estimate|invoice)\b/i.test(normalized)
+  ) {
+    return { type: "pending_summary" };
+  }
+
+  // 5. Voice/text Udhaar reminder trigger:
+  //    "Remind bhejo", "Reminder bhejo", "Ramesh ji ko remind bhejo", "Send reminder to Ramesh"
+  const remindCustPrefix = normalized.match(
+    /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ko|ke\s+liye|sathi|for|to)\s+(?:udhaar\s+|payment\s+|due\s+)?(?:remind|reminder)\s*(?:bhejo|bhej\s*do|bhejna|bhejein|pathva|karo|kar\s*do|send)\b/i
+  );
+  if (remindCustPrefix && !/\b(?:banao|estimate|invoice|bucket|coil|bag)\b/i.test(normalized)) {
+    return {
+      type: "send_reminder",
+      customerQuery: titleCaseCustomer(remindCustPrefix[1]),
+    };
+  }
+
+  const remindEnTo = normalized.match(
+    /\b(?:send|dispatch)\s+(?:a\s+|an\s+)?(?:payment\s+|udhaar\s+)?reminder(?:\s+(?:to|for)\s+([A-Za-z][A-Za-z0-9\s.]{1,40}))?$/i
+  );
+  if (remindEnTo && !/\b(?:banao|estimate|invoice|bucket|coil|bag)\b/i.test(normalized)) {
+    return {
+      type: "send_reminder",
+      customerQuery: remindEnTo[1] ? titleCaseCustomer(remindEnTo[1]) : undefined,
+    };
+  }
+
+  if (
+    /\b(?:remind|reminder)\s*(?:bhejo|bhej\s*do|bhejna|bhejein|pathva|karo|kar\s*do|send)\b/i.test(
+      normalized
+    ) &&
+    !/\b(?:banao|estimate|invoice|bucket|coil|bag)\b/i.test(normalized)
+  ) {
+    return { type: "send_reminder" };
+  }
+
+  return { type: "bill_parse" };
+}
+
+/**
+ * Resolves ambiguous spoken first names across multiple saved DB customers
+ * (e.g. "Ramesh" -> ["Ramesh Sharma", "Ramesh Patil"]).
+ */
+export function disambiguateCustomerMatches(
+  query: string,
+  customers: CustomerRecord[]
+): {
+  exact?: CustomerRecord;
+  matches: CustomerRecord[];
+  needsDisambiguation: boolean;
+} {
+  const cleanQuery = query.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
+  if (!cleanQuery) {
+    return { matches: [], needsDisambiguation: false };
+  }
+
+  const forwardMatches = customers.filter((c) => {
+    const cname = c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
+    return cname.includes(cleanQuery);
+  });
+
+  if (forwardMatches.length > 1) {
+    return {
+      matches: forwardMatches,
+      needsDisambiguation: true,
+    };
+  }
+
+  if (forwardMatches.length === 1) {
+    return {
+      exact: forwardMatches[0],
+      matches: forwardMatches,
+      needsDisambiguation: false,
+    };
+  }
+
+  const exactMatch = customers.find(
+    (c) => c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim() === cleanQuery
+  );
+  if (exactMatch) {
+    return { exact: exactMatch, matches: [exactMatch], needsDisambiguation: false };
+  }
+
+  const reverseMatches = customers.filter((c) => {
+    const cname = c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
+    return Boolean(cname) && cleanQuery.includes(cname);
+  });
+
+  if (reverseMatches.length === 1) {
+    return {
+      exact: reverseMatches[0],
+      matches: reverseMatches,
+      needsDisambiguation: false,
+    };
+  }
+
+  return {
+    matches: reverseMatches,
+    needsDisambiguation: reverseMatches.length > 1,
+  };
+}
+
+/**
+ * Hands-free confirmation/undo command classifier for F3 voice loop.
+ */
+export function parseConfirmationCommand(transcript: string): ConfirmationCommand {
+  const normalized = normalizeIndianNumbers(transcript).toLowerCase().trim();
+  if (!normalized) return "fix";
+
+  // Price/qty edit phrases always stay "fix"
+  if (/\d+\s+(?:nahi|badal|kar\s*do)/i.test(normalized)) {
+    return "fix";
+  }
+
+  if (
+    /\b(undo|wapas\s*karo|wapas|pichla|revert|cancel|galat\s*hai)\b/i.test(
+      normalized
+    )
+  ) {
+    return "undo";
+  }
+
+  if (
+    /^(?:haan|han|ha|yes|ok|okay|sahi\s*hai|theek\s*hai|thik\s*hai|bhej\s*do|bhejo|confirm|lock\s*karo|done)(?:\s+(?:bhej\s*do|kar\s*do|ji|hai|sir))?[!.]*$/i.test(
+      normalized
+    ) ||
+    /\b(sahi\s*hai|theek\s*hai|thik\s*hai|bhej\s*do|confirm|haan\s+bhej\s*do)\b/i.test(normalized)
+  ) {
+    return "confirm";
+  }
+
+  return "fix";
 }

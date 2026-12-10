@@ -8,7 +8,31 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          "var(--font-sans)",
+          "var(--font-devanagari)",
+          "system-ui",
+          "sans-serif",
+        ],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
+        devanagari: ["var(--font-devanagari)", "var(--font-sans)", "sans-serif"],
+      },
       colors: {
+        parchi: {
+          canvas: "#F8FAFC",
+          card: "#FFFFFF",
+          border: "#E2E8F0",
+          ink: "#0F172A",
+          muted: "#475569",
+          emerald: "#047857",
+          emeraldHover: "#065F46",
+          emeraldTint: "#ECFDF5",
+          amber: "#B45309",
+          amberTint: "#FFFBEB",
+          blue: "#1D4ED8",
+          blueTint: "#EFF6FF",
+        },
         brand: {
           50: "#ecfdf5",
           100: "#d1fae5",

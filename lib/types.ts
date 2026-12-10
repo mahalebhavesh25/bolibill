@@ -1,7 +1,22 @@
 export type DocType = "Estimate" | "Invoice";
 export type BillLanguage = "hi-IN" | "en-IN";
-export type BillStatus = "Pending" | "Paid";
+export type VoiceLocaleOption = "auto" | "hi-IN" | "mr-IN" | "kn-IN" | "ta-IN" | "en-IN";
+export type BillStatus = "Pending" | "Partial" | "Paid";
+export type LedgerBillStatus =
+  | "PENDING"
+  | "SCOPE_APPROVED"
+  | "PARTIAL"
+  | "PAID"
+  | "SUPERSEDED"
+  | "DISPUTED"
+  | "VOIDED"
+  | "INTEGRITY_FAILED";
 export type ReminderTone = "Gentle" | "Firm" | "Final";
+export type TargetLanguage = "en" | "hi" | "mr" | "kn" | "ta";
+export type LangResolutionSource = "saved" | "detected" | "default" | "manual";
+export type RateSource = "spoken" | "memory" | "tbd";
+export type ConfirmationCommand = "confirm" | "undo" | "fix";
+export type DeliveryStatus = "pending" | "sending" | "sent" | "failed";
 
 export interface BillItem {
   id: string;
@@ -12,14 +27,23 @@ export interface BillItem {
   subtotal: number;
   needsReview: boolean;
   warning?: string;
+  rateSource?: RateSource;
+  rateChangedFrom?: number;
+  rateChangedFromPaise?: number;
+  ratePaise?: number;
+  subtotalPaise?: number;
+  translatedName?: string;
+  translatedUnit?: string;
 }
 
 export interface Bill {
   id: string;
   billNumber: string;
+  customerId?: string;
   customerName: string;
   docType: DocType;
   language: BillLanguage;
+  sourceLang?: string;
   items: BillItem[];
   gstEnabled: boolean;
   subtotal: number;
@@ -27,13 +51,34 @@ export interface Bill {
   grandTotal: number;
   advancePct: number;
   advanceAmount: number;
+  subtotalPaise?: number;
+  gstPaise?: number;
+  grandTotalPaise?: number;
+  advancePaise?: number;
   highValueWarning: boolean;
   status: BillStatus;
   version: number;
+  parentBillId?: string | null;
+  supersededByBillId?: string | null;
   revisionLabel?: string;
   rawTranscript: string;
   createdAt: string;
   updatedAt: string;
+  paidPaise?: number;
+  balanceDuePaise?: number;
+  sha256Hash?: string;
+  shortSeal?: string;
+  hashVersion?: number;
+  approvedAt?: string | null;
+  approvedBy?: string | null;
+  disputedAt?: string | null;
+  disputeReason?: string | null;
+  customerLang?: TargetLanguage;
+  detectedLang?: TargetLanguage;
+  langSource?: LangResolutionSource;
+  langOverridden?: boolean;
+  notes?: string;
+  translatedNotes?: string;
 }
 
 export interface ParseResult {
@@ -48,4 +93,85 @@ export interface BusinessProfile {
   upiId: string;
   phone?: string;
   city?: string;
+  gstin?: string;
+}
+
+export interface BusinessProfileRecord {
+  id: string;
+  shopName: string;
+  upiVpa: string;
+  phone: string | null;
+  defaultLang: TargetLanguage;
+  gstin: string | null;
+  updatedAt: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  phone: string | null;
+  phoneNormalized?: string | null;
+  preferredLang: TargetLanguage;
+  preferredLangExplicit?: boolean;
+  createdAt: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  billId: string;
+  amountPaise: number;
+  mode: string;
+  reference: string | null;
+  simulated: boolean;
+  paidAt: string;
+}
+
+export interface RateMemoryRecord {
+  id: string;
+  normalizedName: string;
+  displayName: string;
+  unit: string;
+  ratePaise: number;
+  prevRatePaise: number | null;
+  usageCount: number;
+  updatedAt: string;
+}
+
+export interface PilotEventRecord {
+  id: string;
+  eventType: string;
+  timeToBillMs: number | null;
+  language: string | null;
+  speakFixCount: number;
+  billId?: string | null;
+  customerId?: string | null;
+  simulated: boolean;
+  createdAt: string;
+}
+
+export interface WhatsAppMessageRecord {
+  id: string;
+  wamid: string | null;
+  direction: "inbound" | "outbound";
+  phone: string | null;
+  billId: string | null;
+  payload: Record<string, unknown>;
+  deliveryStatus?: DeliveryStatus;
+  retryCount?: number;
+  nextRetryAt?: string | null;
+  createdAt: string;
+}
+
+export interface NudgeRecord {
+  id: string;
+  billId: string;
+  customerId: string;
+  tone: string;
+  targetLang: TargetLanguage;
+  channel: string;
+  deliveryStatus: DeliveryStatus;
+  retryCount: number;
+  nextRetryAt: string | null;
+  sentAt: string | null;
+  createdAt: string;
 }

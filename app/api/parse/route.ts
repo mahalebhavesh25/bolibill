@@ -1,9 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Bill, BillItem, BillLanguage, DocType, ParseResult } from "@/lib/types";
+import type {
+  Bill,
+  BillItem,
+  BillLanguage,
+  DocType,
+  LangResolutionSource,
+  ParseResult,
+  TargetLanguage,
+} from "@/lib/types";
 import { getConfiguredApiKey } from "@/lib/env";
+import { computeBillHash } from "@/lib/integrity";
+import { findCustomerByName } from "@/lib/ledgerService";
+import { reconcileItemRates } from "@/lib/rateMemory";
+import {
+  normalizeTargetLanguage,
+  translateBillContent,
+} from "@/lib/translateBridge";
 import {
   applyVoiceFix,
   buildReadbackText,
+  detectLedgerIntent,
+  detectTranscriptLanguage,
+  normalizeUnit,
   parseVoiceBill,
   recalculateBill,
   toPdfAscii,
@@ -34,6 +52,8 @@ interface ParseRequestBody {
   transcript?: string;
   mode?: "create" | "fix" | "scope";
   existingBill?: Bill;
+  customerLang?: TargetLanguage | string;
+  spokenLang?: TargetLanguage | string;
 }
 
 const SYSTEM_PROMPT = `You are a structured voice-billing extractor for Indian micro-contractors and local suppliers (painters, electricians, plumbers, hardware dealers).
@@ -41,10 +61,10 @@ Understand Devanagari Hindi/Marathi, Hinglish, Hindi, Marathi, and English voice
 
 Rules:
 1. Handle Indian spoken numbers and fractions ("saade chaar hazaar" = 4500, "dedh lakh" = 150000, "dhai hazaar" = 2500, "पांच" = 5, "pachas percent" = 50).
-2. Handle mid-sentence self-corrections ("nahi", "नहीं", "sorry", "badal do", "kar do"): output ONLY the final corrected qty/rate, NEVER duplicate rows.
+2. Handle mid-sentence self-corrections ("nahi", "नहीं", "sorry", "badal do", "kar do"): apply the correction ONLY to the specific item whose original quantity/unit matches the replaced value (e.g., in "Asian Paints Royale 4 bucket 3,200 each, putty 4,500 — nahi, 4 nahi 5 bucket kar do", update Asian Paints Royale from 4 to 5 buckets and keep Putty at qty 1 rate 4500). Output ONLY the final corrected qty/rate, NEVER duplicate rows.
 3. For mode "fix": apply the spoken edit (e.g., "labour 14000 nahi 15000 kar do", "GST hata do", "50% advance") onto existingBill and return the complete updated fields plus a concise changeSummary string (e.g., "Updated Labour to Rs. 15,000").
 4. For mode "scope": append the newly spoken scope items onto existingBill's items (or merge cleanly without losing existing items) and return a concise changeSummary string.
-5. Output clean Latin/English ASCII customerName, item names, and units so jsPDF renders zero garbled Devanagari glyphs (e.g., "Bhavesh ji", "Asian Paints Royale", "Putty & Primer").
+5. Output clean Latin/English ASCII customerName, item names, and normalized English trade units (map badli/balti -> "bucket", goni/bori/katta -> "bag", dabbe -> "dabba", din/divas -> "din") so jsPDF renders zero garbled glyphs (e.g., "Bhavesh ji", "Asian Paints Royale", "Putty & Primer").
 6. Return ONLY valid JSON matching this schema:
 {
   "customerName": "string",
@@ -103,6 +123,7 @@ async function callGeminiModel(
         temperature: 0.1,
       },
     }),
+    signal: AbortSignal.timeout(8000),
   });
 
   if (!res.ok) {
@@ -151,7 +172,7 @@ function buildBillFromGemini(
   const items: BillItem[] = (extracted.items || []).map((raw, idx) => {
     const existingMatch = existingItems[idx];
     const cleanName = toPdfAscii(raw.name || "") || "Misc Item";
-    const cleanUnit = toPdfAscii(raw.unit || "") || "unit";
+    const cleanUnit = normalizeUnit(toPdfAscii(raw.unit || "") || "unit");
     const qty = Number.isFinite(Number(raw.qty)) ? Number(raw.qty) : 1;
     const rate = Number.isFinite(Number(raw.rate)) ? Number(raw.rate) : 0;
     return {
@@ -237,6 +258,87 @@ function runLocalFallback(
   return parseVoiceBill(transcript);
 }
 
+async function enrichParseResult(
+  result: ParseResult,
+  transcript: string,
+  requestedCustomerLang?: string,
+  spokenLangHint?: string
+): Promise<ParseResult> {
+  let enrichedItems = result.bill.items;
+  try {
+    enrichedItems = reconcileItemRates(result.bill.items);
+  } catch {
+    // Graceful skip if SQLite isn't writable
+  }
+
+  // Upgrade 2 Smart Default Precedence:
+  // 1) Existing customer's saved preferred_lang (when explicitly overridden before)
+  // 2) Detected language of what the owner just spoke
+  // 3) Fallback "hi" (Hinglish)
+  const detectedLang: TargetLanguage = spokenLangHint
+    ? normalizeTargetLanguage(spokenLangHint)
+    : detectTranscriptLanguage(transcript);
+
+  let savedCustomerPref: TargetLanguage | null = null;
+  try {
+    const existingCustomer = findCustomerByName(result.bill.customerName);
+    if (existingCustomer?.preferredLangExplicit) {
+      savedCustomerPref = existingCustomer.preferredLang;
+    }
+  } catch {
+    // ignore SQLite lookup failure
+  }
+
+  let resolvedLang: TargetLanguage = "hi";
+  let langSource: LangResolutionSource = "default";
+
+  if (requestedCustomerLang) {
+    resolvedLang = normalizeTargetLanguage(requestedCustomerLang);
+    langSource = "manual";
+  } else if (savedCustomerPref) {
+    resolvedLang = savedCustomerPref;
+    langSource = "saved";
+  } else if (detectedLang) {
+    resolvedLang = detectedLang;
+    langSource = "detected";
+  }
+
+  if (resolvedLang !== "en") {
+    const bridge = await translateBillContent({
+      items: enrichedItems,
+      sourceLang: result.bill.language,
+      targetLang: resolvedLang,
+    });
+    enrichedItems = bridge.items;
+  }
+
+  const recalculated = recalculateBill({
+    ...result.bill,
+    items: enrichedItems,
+    customerLang: resolvedLang,
+    detectedLang,
+    langSource,
+  });
+
+  const seal = computeBillHash({
+    billId: recalculated.id,
+    version: recalculated.version,
+    customerName: recalculated.customerName,
+    items: recalculated.items,
+    grandTotalPaise: Math.round(recalculated.grandTotal * 100),
+    createdAt: recalculated.createdAt,
+  });
+
+  recalculated.sha256Hash = seal.fullHash;
+  recalculated.shortSeal = seal.shortSeal;
+
+  return {
+    ...result,
+    bill: recalculated,
+    readbackText: buildReadbackText(recalculated),
+  };
+}
+
 async function parseRequestBody(req: NextRequest): Promise<ParseRequestBody | null> {
   const raw = await req.text();
   const trimmed = raw.trim();
@@ -249,7 +351,6 @@ async function parseRequestBody(req: NextRequest): Promise<ParseRequestBody | nu
     }
     return null;
   } catch {
-    // Allow plain-text transcript bodies from CLI/form callers
     if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
       return { transcript: trimmed, mode: "create" };
     }
@@ -261,7 +362,7 @@ export async function POST(req: NextRequest) {
   const body = await parseRequestBody(req);
   if (!body) {
     return NextResponse.json(
-      { error: "Invalid JSON payload. Expected { transcript, mode?, existingBill? }." },
+      { error: "Invalid JSON payload. Expected { transcript, mode?, existingBill?, customerLang? }." },
       { status: 400 }
     );
   }
@@ -270,6 +371,8 @@ export async function POST(req: NextRequest) {
   const mode: "create" | "fix" | "scope" =
     body.mode === "fix" || body.mode === "scope" ? body.mode : "create";
   const existingBill = body.existingBill;
+  const customerLang = body.customerLang ? String(body.customerLang) : undefined;
+  const spokenLang = body.spokenLang ? String(body.spokenLang) : undefined;
 
   if (!transcript) {
     return NextResponse.json(
@@ -277,6 +380,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const ledgerIntent =
+    mode === "create" ? detectLedgerIntent(transcript) : { type: "bill_parse" as const };
 
   const apiKey = getConfiguredApiKey("GEMINI_API_KEY");
 
@@ -314,17 +420,53 @@ export async function POST(req: NextRequest) {
       }
 
       if (attempt.ok && attempt.data) {
-        const result = buildBillFromGemini(
+        let rawResult = buildBillFromGemini(
           attempt.data,
           transcript,
           mode,
           existingBill
         );
+        let effectiveModel = usedModel;
+        if (
+          mode === "create" &&
+          /\b\d+(?:\.\d+)?\s+(?:nahi|na|not|instead\s+of|नहीं)\s+\d+/i.test(
+            transcript
+          )
+        ) {
+          const deterministicSelfFix = parseVoiceBill(transcript);
+          if (deterministicSelfFix.appliedCorrections.length > 0) {
+            const totalUnitsDet = deterministicSelfFix.bill.items.reduce(
+              (s, i) => s + i.qty,
+              0
+            );
+            const totalUnitsAi = rawResult.bill.items.reduce(
+              (s, i) => s + i.qty,
+              0
+            );
+            if (
+              totalUnitsDet !== totalUnitsAi ||
+              rawResult.bill.grandTotal !== deterministicSelfFix.bill.grandTotal
+            ) {
+              rawResult = deterministicSelfFix;
+              effectiveModel = `${usedModel}+deterministic-fix`;
+            }
+          }
+        }
+        const result = await enrichParseResult(
+          rawResult,
+          transcript,
+          customerLang,
+          spokenLang
+        );
         return NextResponse.json(
           {
             ...result,
+            detectedLang: result.bill.detectedLang,
+            customerLang: result.bill.customerLang,
+            langSource: result.bill.langSource,
+            ledgerIntent,
             engine: "gemini-cloud",
-            model: usedModel,
+            model: effectiveModel,
             changeSummary:
               toPdfAscii(attempt.data.changeSummary || "") ||
               result.appliedCorrections.join(" • "),
@@ -337,10 +479,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const fallbackResult = runLocalFallback(transcript, mode, existingBill);
+  const rawFallback = runLocalFallback(transcript, mode, existingBill);
+  const fallbackResult = await enrichParseResult(
+    rawFallback,
+    transcript,
+    customerLang,
+    spokenLang
+  );
   return NextResponse.json(
     {
       ...fallbackResult,
+      detectedLang: fallbackResult.bill.detectedLang,
+      customerLang: fallbackResult.bill.customerLang,
+      langSource: fallbackResult.bill.langSource,
+      ledgerIntent,
       engine: "local-zero-key",
       model: apiKey ? "local-parser-fallback" : "local-parser",
       changeSummary: fallbackResult.appliedCorrections.join(" • "),

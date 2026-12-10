@@ -2,10 +2,15 @@ import { describe, it, expect } from "vitest";
 import {
   parseVoiceBill,
   applyVoiceFix,
+  detectLedgerIntent,
+  detectTranscriptLanguage,
+  disambiguateCustomerMatches,
   normalizeDevanagariInput,
   normalizeIndianNumbers,
+  parseConfirmationCommand,
   recalculateBill,
 } from "./voiceParser";
+import type { CustomerRecord } from "./types";
 
 describe("normalizeIndianNumbers", () => {
   it("normalizes Indian spoken numbers, fractions, and percentages", () => {
@@ -232,5 +237,263 @@ describe("applyVoiceFix & validation flags", () => {
     const fixed = applyVoiceFix(base, "nahi, 4 nahi 5 bucket kar do");
     expect(fixed.bill.items[0].qty).toBe(5);
     expect(fixed.appliedCorrections[0]).toBe("Updated Royale (4 -> 5 bucket)");
+  });
+});
+
+describe("Pan-India Dialect, Units & Number Benchmark (F0)", () => {
+  it.each([
+    ["saade teen hazaar", "3500"],
+    ["paune chaar hazaar", "3750"],
+    ["aadha lakh", "50000"],
+    ["sawa lakh", "125000"],
+    ["dhai lakh", "250000"],
+    ["bees percent", "20%"],
+    ["teen sau", "300"],
+    ["pandrah hazaar", "15000"],
+    ["पचास प्रतिशत", "50%"],
+    ["डेढ़ लाख", "150000"],
+  ])("normalizes Indian phrase '%s' -> '%s'", (spoken, expected) => {
+    expect(normalizeIndianNumbers(spoken)).toBe(expected);
+  });
+
+  it("parses plumbing contract with CPVC pipes & running feet", () => {
+    const res = parseVoiceBill(
+      "Vikram ji ka estimate banao: Astral CPVC pipe 15 piece 320 each, 40 running feet trenching 100 each, GST lagao"
+    );
+    expect(res.bill.customerName).toBe("Vikram ji");
+    expect(res.bill.items).toHaveLength(2);
+    expect(res.bill.items[0].subtotal).toBe(4800);
+    expect(res.bill.items[1].subtotal).toBe(4000);
+    expect(res.bill.subtotal).toBe(8800);
+    expect(res.bill.gstAmount).toBe(1584);
+    expect(res.bill.grandTotal).toBe(10384);
+  });
+
+  it("parses masonry cement/sand/putty quotation with Indian bag units", () => {
+    const res = parseVoiceBill(
+      "Deshmukh sir ka estimate banao: Ultratech cement 12 bag 410 each, Birla putty 4 bag 950 each"
+    );
+    expect(res.bill.items).toHaveLength(2);
+    expect(res.bill.items[0].subtotal).toBe(4920);
+    expect(res.bill.items[1].subtotal).toBe(3800);
+    expect(res.bill.grandTotal).toBe(8720);
+  });
+
+  it("parses catering per-plate/kg estimate in English", () => {
+    const res = parseVoiceBill(
+      "Wedding bill for Kulkarni: Paneer tikka 15 kg 420 each, Sweets 10 peti 650 each, 25% advance"
+    );
+    expect(res.bill.docType).toBe("Invoice");
+    expect(res.bill.items).toHaveLength(2);
+    expect(res.bill.items[0].unit).toBe("kg");
+    expect(res.bill.items[1].unit).toBe("peti");
+    expect(res.bill.grandTotal).toBe(12800);
+    expect(res.bill.advancePct).toBe(25);
+    expect(res.bill.advanceAmount).toBe(3200);
+  });
+
+  it("supports 'aadha advance' as 50% and 'no advance' to clear advance in Speak Fix", () => {
+    const base = parseVoiceBill(
+      "Mohan ka estimate banao: Wall putty 2 bag 950 each, aadha advance"
+    ).bill;
+    expect(base.advancePct).toBe(50);
+    expect(base.advanceAmount).toBe(950);
+
+    const fixed = applyVoiceFix(base, "no advance");
+    expect(fixed.bill.advancePct).toBe(0);
+    expect(fixed.bill.advanceAmount).toBe(0);
+  });
+
+  it("switches Invoice to Estimate via Speak Fix", () => {
+    const base = parseVoiceBill(
+      "Anil ka bill banao: Anchor switches 2 peti 1800 each"
+    ).bill;
+    expect(base.docType).toBe("Invoice");
+
+    const fixed = applyVoiceFix(base, "estimate kar do");
+    expect(fixed.bill.docType).toBe("Estimate");
+  });
+
+  it("adds a brand new line item in Speak Fix via 'add karo'", () => {
+    const base = parseVoiceBill(
+      "Nitin ka bill banao: Finolex wire 2 coil 1850 each"
+    ).bill;
+    const fixed = applyVoiceFix(base, "Dr Fixit 1 dabba 1250 add karo");
+    expect(fixed.bill.items).toHaveLength(2);
+    expect(fixed.bill.grandTotal).toBe(4950);
+  });
+});
+
+describe("Ledger Intents, Disambiguation & Hands-Free Confirmation Commands (F2/F3)", () => {
+  it("detects Hinglish partial repayment intent with mode and integer paise", () => {
+    const intent = detectLedgerIntent("Ramesh ji ne 5,000 jama kiya");
+    expect(intent).toEqual({
+      type: "record_payment",
+      customerQuery: "Ramesh ji",
+      amountRupees: 5000,
+      amountPaise: 500000,
+      mode: "Cash",
+    });
+  });
+
+  it("detects UPI payment receipt phrase", () => {
+    const intent = detectLedgerIntent("Suresh paid 2500 via UPI");
+    expect(intent).toEqual({
+      type: "record_payment",
+      customerQuery: "Suresh",
+      amountRupees: 2500,
+      amountPaise: 250000,
+      mode: "UPI",
+    });
+  });
+
+  it("detects Devanagari repayment intent", () => {
+    const intent = detectLedgerIntent("रमेश ने 3000 जमा किया");
+    expect(intent.type).toBe("record_payment");
+    if (intent.type === "record_payment") {
+      expect(intent.customerQuery).toBe("Ramesh");
+      expect(intent.amountPaise).toBe(300000);
+    }
+  });
+
+  it("detects customer balance query, daily sale query, and pending udhaar summary", () => {
+    expect(detectLedgerIntent("Ramesh ji ka kitna baaki hai?")).toEqual({
+      type: "customer_balance",
+      customerQuery: "Ramesh ji",
+    });
+    expect(detectLedgerIntent("Aaj ki kul sale?")).toEqual({
+      type: "daily_sale",
+    });
+    expect(detectLedgerIntent("Kitna udhaar baaki hai?")).toEqual({
+      type: "pending_summary",
+    });
+    expect(detectLedgerIntent("Bhavesh ka bill banao: Cement 5 bag 410 each").type).toBe(
+      "bill_parse"
+    );
+  });
+
+  it("flags ambiguous first-name matches across saved DB customers", () => {
+    const customers: CustomerRecord[] = [
+      { id: "c1", name: "Ramesh Sharma", phone: "9876543210", preferredLang: "hi", createdAt: "" },
+      { id: "c2", name: "Ramesh Patil", phone: "9876500000", preferredLang: "mr", createdAt: "" },
+      { id: "c3", name: "Suresh Nair", phone: null, preferredLang: "en", createdAt: "" },
+    ];
+
+    const amb = disambiguateCustomerMatches("Ramesh ji", customers);
+    expect(amb.needsDisambiguation).toBe(true);
+    expect(amb.matches).toHaveLength(2);
+
+    const exact = disambiguateCustomerMatches("Ramesh Patil", customers);
+    expect(exact.needsDisambiguation).toBe(false);
+    expect(exact.exact?.id).toBe("c2");
+
+    const single = disambiguateCustomerMatches("Suresh", customers);
+    expect(single.needsDisambiguation).toBe(false);
+    expect(single.exact?.id).toBe("c3");
+
+    const exactWithSibling = disambiguateCustomerMatches("Ramesh", [
+      { id: "r1", name: "Ramesh ji", phone: null, preferredLang: "hi", createdAt: "" },
+      { id: "r2", name: "Ramesh Hardware", phone: null, preferredLang: "hi", createdAt: "" },
+    ]);
+    expect(exactWithSibling.needsDisambiguation).toBe(true);
+    expect(exactWithSibling.matches).toHaveLength(2);
+  });
+
+  it("classifies hands-free confirmation, undo, and numeric fix commands", () => {
+    expect(parseConfirmationCommand("Haan")).toBe("confirm");
+    expect(parseConfirmationCommand("Sahi hai bhej do")).toBe("confirm");
+    expect(parseConfirmationCommand("हाँ ठीक है")).toBe("confirm");
+    expect(parseConfirmationCommand("Undo")).toBe("undo");
+    expect(parseConfirmationCommand("Wapas karo pichla")).toBe("undo");
+    expect(parseConfirmationCommand("Labour 14000 nahi 15000 kar do")).toBe("fix");
+  });
+});
+
+describe("Multilingual Auto-Detection: detectTranscriptLanguage()", () => {
+  it("detects Kannada Unicode script as 'kn'", () => {
+    expect(detectTranscriptLanguage("ರಮೇಶ್ ಅವರಿಗೆ 5 ಬಕೆಟ್ ಪೇಂಟ್ 3200")).toBe("kn");
+  });
+
+  it("detects Tamil Unicode script as 'ta'", () => {
+    expect(detectTranscriptLanguage("ரமேஷ் பில் 5 பக்கெட் 3200")).toBe("ta");
+  });
+
+  it("detects Devanagari and Romanized Marathi using Marathi marker words as 'mr'", () => {
+    expect(
+      detectTranscriptLanguage("रमेश भाऊ यांचे पेंटिंग एस्टीमेट बनवा: रॉयल 5 बादली 3200 प्रत्येकी")
+    ).toBe("mr");
+    expect(
+      detectTranscriptLanguage("Ramesh bhau yanche estimate banva don bucket 3200 pratyeki aahe")
+    ).toBe("mr");
+  });
+
+  it("detects Devanagari Hindi and Hinglish markers as 'hi'", () => {
+    expect(
+      detectTranscriptLanguage("भावेश जीके पेंटिंग का एस्टीमेट बनाओ: रॉयल पांच बकेट 3200")
+    ).toBe("hi");
+    expect(
+      detectTranscriptLanguage("Ramesh ji ke painting ka estimate banao: Royale 5 bucket 3200")
+    ).toBe("hi");
+  });
+
+  it("detects pure English transcripts cleanly as 'en'", () => {
+    expect(
+      detectTranscriptLanguage("Painting estimate for Vikram: Royale 5 bucket 3200 each")
+    ).toBe("en");
+  });
+
+  it("detects 'Remind bhejo' and targeted customer reminder voice commands", () => {
+    expect(detectLedgerIntent("Remind bhejo")).toEqual({
+      type: "send_reminder",
+    });
+    expect(detectLedgerIntent("Ramesh ji ko remind bhejo")).toEqual({
+      type: "send_reminder",
+      customerQuery: "Ramesh ji",
+    });
+    expect(detectLedgerIntent("Send reminder to Anand Kulkarni")).toEqual({
+      type: "send_reminder",
+      customerQuery: "Anand Kulkarni",
+    });
+  });
+
+  it("parses Marathi sathi + pratyeki + banav phrasing accurately", () => {
+    const res = parseVoiceBill(
+      "Patil saheb sathi 2 bucket Asian Paints Royale 3200 pratyeki banav"
+    );
+    expect(res.bill.customerName).toBe("Patil Saheb");
+    expect(res.bill.items).toHaveLength(1);
+    expect(res.bill.items[0].name).toBe("Asian Paints Royale");
+    expect(res.bill.items[0].qty).toBe(2);
+    expect(res.bill.items[0].unit).toBe("bucket");
+    expect(res.bill.items[0].rate).toBe(3200);
+    expect(res.bill.grandTotal).toBe(6400);
+  });
+
+  it("extracts Devanagari Hindi customer + qty + unit ('रमेश जी 4 बकेट रोयाल 3200'), Tamil prefix, and colon shop header", () => {
+    const hiRes = parseVoiceBill("रमेश जी 4 बकेट रोयाल 3200");
+    expect(hiRes.bill.customerName).toBe("Ramesh ji");
+    expect(hiRes.bill.items[0].qty).toBe(4);
+    expect(hiRes.bill.items[0].unit).toBe("bucket");
+    expect(hiRes.bill.items[0].rate).toBe(3200);
+    expect(hiRes.bill.grandTotal).toBe(12800);
+
+    const taRes = parseVoiceBill("சுரேஷ் Anchor switches 2 peti 1920 each");
+    expect(taRes.bill.customerName).toBe("Suresh");
+    expect(taRes.bill.items[0].name).toBe("Anchor Switches");
+    expect(taRes.bill.grandTotal).toBe(3840);
+
+    const colonRes = parseVoiceBill("KeytermTest Shop: Neon Primer 2 bucket 1500 each");
+    expect(colonRes.bill.customerName).toBe("KeytermTest Shop");
+    expect(colonRes.bill.items[0].name).toBe("Neon Primer");
+    expect(colonRes.bill.grandTotal).toBe(3000);
+
+    const selfFixGst = parseVoiceBill(
+      "Ramesh ji ka estimate banao: Asian Paints Royale 4 bucket 3,200 each, putty 4,500 — nahi, 4 nahi 5 bucket kar do, 18% GST, 50% advance"
+    );
+    expect(selfFixGst.bill.items).toHaveLength(2);
+    expect(selfFixGst.bill.items[0].qty).toBe(5);
+    expect(selfFixGst.bill.gstEnabled).toBe(true);
+    expect(selfFixGst.bill.grandTotal).toBe(24190);
+    expect(selfFixGst.bill.advanceAmount).toBe(12095);
   });
 });

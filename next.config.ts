@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     process.env.DOCKER_BUILD === "1" || process.platform !== "win32"
       ? "standalone"
       : undefined,
+  serverExternalPackages: ["node:sqlite"],
 };
 
 export default nextConfig;

@@ -3,10 +3,22 @@ services:
     build: .
     ports:
       - "3000:3000"
+    volumes:
+      - bolibill_data:/app/data
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - BOLIBILL_DB_PATH=/app/data/bolibill.db
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - WHATSAPP_TOKEN=${WHATSAPP_TOKEN:-}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-}
+      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
+      - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET:-}
       - NEXT_PUBLIC_APP_NAME=BoliBill
     restart: unless-stopped
+
+volumes:
+  bolibill_data:
