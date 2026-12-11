@@ -1,11 +1,11 @@
 # BoliBill — Complete UML & User Interaction Diagrams (Round 3 Hardened)
 
-Comprehensive behavioral, structural, security, and persistence UML specification grounded in the live BoliBill codebase (`app/page.tsx`, `app/verify/[billId]/page.tsx`, `lib/voiceParser.ts`, `lib/integrity.ts`, `lib/rateMemory.ts`, `lib/translateBridge.ts`, `lib/tradeVocabulary.ts`, `lib/ledgerService.ts`, `lib/webhookHandlers.ts`, `lib/exportHelpers.ts`, and `lib/db.ts`).
+Comprehensive behavioral, structural, security, and persistence UML specification grounded in the live BoliBill codebase (`app/page.tsx`, `app/verify/[billId]/page.tsx`, `lib/useVoiceCapture.ts`, `lib/voiceParser.ts`, `lib/paise.ts`, `lib/integrity.ts`, `lib/rateMemory.ts`, `lib/translateBridge.ts`, `lib/tradeVocabulary.ts`, `lib/ledgerService.ts`, `lib/clientMappers.ts`, `lib/webhookHandlers.ts`, `lib/exportHelpers.ts`, and `lib/db.ts`).
 
 **Architectural Invariants:**
 1. **Zero-Key Local Boot:** All core flows and webhooks boot and pass end-to-end via `docker compose up --build` with zero `.env` keys (`mode: "local-zero-key"`).
 2. **0% LLM Arithmetic:** Every monetary value in persistence and domain models is stored and computed strictly in TypeScript integer paise (`INT`).
-3. **Server-Side Enforcement:** Rate-TBD gating (`HTTP 409 RATE_TBD_UNRESOLVED`), SHA-256 tamper rejection (`HTTP 409 INTEGRITY_FAILED`), SQLite `BEGIN IMMEDIATE` payment idempotency (`idx_payments_reference` unique non-null index), overpayment rejection (`HTTP 409 OVERPAYMENT_REJECTED`), dispute/supersession state locks (`HTTP 409 BILL_STATE_CONFLICT`), nudge cooldown (`HTTP 429 NUDGE_COOLDOWN_ACTIVE`), and constant-time webhook HMAC verification (`verifyHmacSha256`) live on the server—never only in UI state.
+3. **Server-Side Enforcement:** Rate-TBD gating (`HTTP 409 RATE_TBD_UNRESOLVED`), SHA-256 tamper rejection (`HTTP 409 INTEGRITY_FAILED` including snapshot rehydration via `ensureBillSnapshotInLedger`), SQLite `BEGIN IMMEDIATE` payment idempotency (`idx_payments_reference` unique non-null index), overpayment rejection (`HTTP 409 OVERPAYMENT_REJECTED`), dispute/supersession state locks (`HTTP 409 BILL_STATE_CONFLICT`), nudge cooldown (`HTTP 429 NUDGE_COOLDOWN_ACTIVE`), and constant-time webhook HMAC verification (`verifyHmacSha256`) live on the server—never only in UI state.
 
 ---
 
@@ -44,7 +44,7 @@ flowchart LR
 
     subgraph KhataGroup["Khata, Scope Revisions & Cash Recovery"]
       UC10(["UC10: Morning Audio Briefing - Aaj ka Hisaab"])
-      UC11(["UC11: Spoken Balance Queries & Partial Repayments"])
+      UC11(["UC11: AI Multilingual Khata Search & Partial Repayments"])
       UC12(["UC12: Remind Bhejo Voice Command & Cooldown-Tracked Nudges"])
       UC13(["UC13: Issue Revised Scope v2+ & Supersede Prior Version"])
     end
@@ -92,6 +92,7 @@ flowchart LR
   UC1 -. "Optional Key" .-> Sarvam
   UC1 -. "Optional Key" .-> Gemini
   UC7 -. "Optional Key" .-> Gemini
+  UC11 -. "Optional Key" .-> Gemini
   UC12 -. "Optional Key" .-> Sarvam
 ```
 
@@ -104,16 +105,16 @@ Captures the full happy path plus runtime failure fallbacks (STT/LLM timeout or 
 ```mermaid
 sequenceDiagram
   actor C as Contractor
-  participant UI as Mobile UI (MicDock & VerificationCard)
+  participant UI as Mobile UI (useVoiceCapture & VerificationCard)
   participant LS as Browser localStorage (Offline Drafts)
   participant Voice as /api/voice (Sarvam STT/TTS or Web Speech)
-  participant Parse as /api/parse (Gemini -> 3.1 -> Local Parser)
+  participant Parse as /api/parse & /api/ledger/query
   participant Ledger as /api/bills (ledgerService + integrity)
   participant DB as SQLite (bolibill.db)
-  participant Out as exportHelpers (jsPDF QR & wa.me)
+  participant Out as exportHelpers (Canvas Indic PDF QR & wa.me)
 
   opt First Load Legacy/Offline Sync
-    UI->>LS: Read unsynced offline drafts
+    UI->>LS: Read unsynced offline drafts & /api/health voiceEngine
     UI->>Ledger: POST /api/bills/sync (idempotent batch)
     Ledger->>DB: Upsert drafts into customers & bills
     Ledger-->>UI: Synced bill IDs
@@ -123,16 +124,17 @@ sequenceDiagram
   alt Mic Permission Denied or Desktop Counter Mode
     UI-->>C: Open Wispr Flow / Text Dictation Drawer
     C->>UI: Dictate or type transcript
-  else Cloud STT (SARVAM_API_KEY configured)
+  else Cloud STT (voiceEngine == "sarvam-cloud")
+    UI->>UI: Single getUserMedia -> AudioContext RMS + MediaRecorder (.webm/.m4a/.aac/.ogg)
     UI->>Voice: POST /api/voice (audio blob, language=auto)
     Voice->>DB: Load TradeVocabulary.getTopTradeKeyterms(50)
     alt Sarvam Saaras v4 Succeeds
       Voice-->>UI: transcript + detectedLang (codemix)
-    else Timeout / HTTP 429 / Network Error
-      Voice-->>UI: Fallback signal -> Browser Web Speech API
+    else Timeout / HTTP 429 / Empty Audio
+      Voice-->>UI: Fallback signal -> Browser Web Speech API or Diagnostics
       UI->>UI: Capture transcript via SpeechRecognition
     end
-  else Zero-Key Local Mode
+  else Zero-Key Local Mode (voiceEngine == "local-zero-key")
     UI->>UI: Web SpeechRecognition + detectTranscriptLanguage()
   end
 
@@ -150,14 +152,14 @@ sequenceDiagram
 
   Parse->>Parse: detectLedgerIntent(transcript)
 
-  alt Spoken Ledger Command (sale / udhaar / balance / payment / remind)
-    Parse-->>UI: ledgerIntent metadata
-    UI->>Ledger: Query /api/bills or POST payment / nudges/dispatch
-    Ledger-->>UI: Live balance, receipt, or reminder confirmation
+  alt Spoken Ledger Command (sale / udhaar / balance / top_debtors / payment / remind)
+    Parse-->>UI: ledgerIntent metadata (or POST /api/ledger/query on Khata)
+    UI->>Ledger: Query /api/bills, /api/ledger/query, or POST payment / nudges/dispatch
+    Ledger-->>UI: Live balance, receipt, or reminder confirmation (0% LLM math)
     UI-->>C: Display banner & play TTS confirmation
   else New Bill Draft
     Parse->>DB: reconcileItemRates() against rate_memory (spoken / memory / tbd)
-    Parse->>DB: disambiguateCustomerMatches(customerQuery)
+    Parse->>DB: disambiguateCustomerMatches() + transliterateIndicToLatin()
     alt Multiple Matching Customers Found
       Parse-->>UI: candidates[] + NeedsDisambiguation flag
       UI-->>C: Show 1-tap / voice customer disambiguation chips
@@ -193,17 +195,18 @@ sequenceDiagram
 
   opt Manual Customer Language Override in Step 2
     C->>UI: Change Customer Language (EN/MR/HI/KN/TA)
-    UI->>Ledger: PATCH /api/bills/[id] (preferredLang, langOverridden=true)
+    UI->>Ledger: PATCH /api/bills/[id] (preferredLang, langOverridden=true, billSnapshot)
     Ledger->>DB: Update customers.preferred_lang & lang_overridden=1
     UI->>UI: TranslateBridge.translateBillContent() with locked Rupee digits
   end
 
   alt Download Bilingual PDF
     C->>Out: Tap Bilingual PDF -> Download
-    Out-->>C: Dual-language jsPDF (Noto Sans Devanagari) + UPI QR + SHA-256 Seal + 7-day note
+    Out->>Out: Load NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf + renderShapedIndicPng()
+    Out-->>C: 5-Lang Bilingual jsPDF (getBilingualBillLabels) + UPI QR + SHA-256 Seal + 7-day note
   else Send on WhatsApp
     C->>Out: Enter optional 10-digit mobile & tap Send on WhatsApp
-    Out-->>C: Open clean wa.me/91 URL (no raw upi:// text) with /verify/[billId] link
+    Out-->>C: Open clean wa.me/91 URL (no raw upi:// text) with /verify/[billId]?d=snapshot link
   end
 ```
 
@@ -224,11 +227,17 @@ sequenceDiagram
   participant DB as SQLite (bolibill.db)
   participant WAAPI as WhatsApp Cloud API (or Local Bot Outbox)
 
-  C->>App: Tap Aaj ka Hisaab on Khata tab
-  App->>API: GET /api/ledger/briefing?lang=hi-en
-  API->>DB: Aggregate pending/partial bills & top overdue customers
-  API-->>App: Briefing script ending with "bolo 'Remind bhejo'"
-  App-->>C: Speak morning summary via Bulbul / Web Speech TTS
+  C->>App: Tap Aaj ka Hisaab on Khata tab (or search via Voice / AI Search)
+  alt Morning Briefing
+    App->>API: GET /api/ledger/briefing?lang=hi-en
+    API->>DB: Aggregate pending/partial bills & top overdue customers
+    API-->>App: Briefing script ending with "bolo 'Remind bhejo'"
+    App-->>C: Speak morning summary via Bulbul / Web Speech TTS (voiceEngine)
+  else Spoken / Text Khata Query
+    App->>API: POST /api/ledger/query (query, customers)
+    API->>API: Gemini NLU classification (or transliterateIndicToLatin fallback, 0% LLM math)
+    API-->>App: Matched customers / totals / intent (daily_sale, pending_summary, top_debtors)
+  end
 
   C->>App: Speak "Remind bhejo" (or open Remind sheet)
   App->>API: POST /api/nudges/dispatch (billId, tone, targetLang, force?)
@@ -264,10 +273,10 @@ sequenceDiagram
     Hook-->>App: Render chat bubbles & PDF card in Bot feed
   end
 
-  C->>B: Share /verify/[billId] link
-  B->>Verify: Open public Digital Parchi page
-  Verify->>API: GET /api/bills/[id]
-  API->>DB: Fetch bill + RevisionDiff + recompute verifyBillIntegrity(hash_version)
+  C->>B: Share /verify/[billId]?d=snapshot link
+  B->>Verify: Open public Digital Parchi page (localized audio summary & Bilingual PDF download)
+  Verify->>API: GET /api/bills/[id] (or rehydrate via ?d=/billSnapshot on ephemeral /tmp)
+  API->>DB: Fetch/ensure snapshot via ensureBillSnapshotInLedger() + verifyBillIntegrity(hash_version)
   alt Bill is SUPERSEDED
     API-->>Verify: Bill with status=SUPERSEDED & supersededByBillId
     Verify-->>B: Render Superseded banner linking to latest /verify/[supersededByBillId] (actions locked)
@@ -486,12 +495,21 @@ classDiagram
 
   class VoiceParser {
     +detectTranscriptLanguage(text) TargetLanguage
+    +transliterateIndicToLatin(text) string
     +detectLedgerIntent(transcript) LedgerIntent
     +parseConfirmationCommand(text) ConfirmAction
     +parseVoiceBill(transcript, existingBill) ParseResult
     +applyVoiceFix(bill, fixTranscript) ParseResult
     +buildReadbackText(bill) string
     +disambiguateCustomerMatches(query, customers) CustomerRecord[]
+  }
+
+  class UseVoiceCaptureHook {
+    +selectPreferredAudioMime() PreferredAudioFormat
+    +extensionFromMimeType(mime) SupportedAudioExt
+    +startCapture(opts) Promise
+    +stopCapture() void
+    +audioBars number[]
   }
 
   class RateMemoryService {
@@ -507,6 +525,7 @@ classDiagram
 
   class TranslateBridge {
     +translateBillContent(items, sourceLang, targetLang) TranslatedItems
+    +getBilingualBillLabels(lang) BilingualBillLabels
     +lookupOfflineGlossary(term, targetLang) string
   }
 
@@ -516,6 +535,7 @@ classDiagram
     +upsertBusinessProfileInLedger(input, db) BusinessProfile
     +findOrCreateCustomer(name, phone, lang) CustomerRecord
     +createBillInLedger(input) LedgerBillRow
+    +ensureBillSnapshotInLedger(snapshot, db) LedgerBillRow
     +getBillDetailFromLedger(billId) BillDetail
     +updateBillItemsInLedger(billId, patch) LedgerBillRow
     +recordPaymentForBill(billId, payment) PaymentResult
@@ -535,10 +555,18 @@ classDiagram
 
   class ExportHelpers {
     +downloadBillPdf(bill, profile, opts) Promise
+    +renderShapedIndicPng(text, fontFamily, fontSizePt) string
+    +encodePortableBillParam(bill) string
+    +decodePortableBillParam(token) Bill
     +buildUpiLink(bill, profile) string
     +buildVerificationSealData(bill) SealData
     +buildWhatsAppShareUrl(bill, profile, phone) string
     +buildReminderText(bill, profile, tone) ReminderPayload
+  }
+
+  class ClientMappers {
+    +ledgerRowToClientBill(row) Bill
+    +clientBillToLedgerRow(bill) LedgerBillRow
   }
 
   BusinessProfile "1" <-- "0..*" Bill : issuedBy
@@ -547,6 +575,7 @@ classDiagram
   Bill "1" o-- "0..*" PaymentRecord : settledBy
   Bill "1" o-- "0..*" NudgeRecord : remindsFor
   RateMemoryService --> RateMemoryRecord : manages
+  UseVoiceCaptureHook ..> VoiceParser : feeds audio or speech
   VoiceParser ..> Bill : drafts
   IntegrityCore ..> Bill : totals and seals
   TranslateBridge ..> BillItem : translates text only
@@ -556,7 +585,8 @@ classDiagram
   WebhookHandlers ..> LedgerService : mutates atomically
   WebhookHandlers ..> VoiceParser : parses bot audio
   ExportHelpers ..> IntegrityCore : formats paise
-  ExportHelpers ..> TranslateBridge : renders dual lang
+  ExportHelpers ..> TranslateBridge : renders 5-lang canvas PDF
+  ClientMappers ..> Bill : maps SQLite <-> UI
 ```
 
 ---

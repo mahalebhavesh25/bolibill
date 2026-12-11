@@ -22,17 +22,27 @@ import {
   parseVoiceBill,
 } from "@/lib/voiceParser";
 import { ledgerRowToClientBill } from "@/lib/clientMappers";
-import { encodePortableBillParam } from "@/lib/exportHelpers";
+import { DEFAULT_DEMO_VIDEO_URL } from "@/lib/env";
+import { buildVerifyPath } from "@/lib/exportHelpers";
 import { useVoiceCapture } from "@/lib/useVoiceCapture";
 import { fromPaise } from "@/lib/paise";
 import {
   DEFAULT_PROFILE,
   loadProfile,
+  loadReturnContext,
+  normalizeContractorTab,
   saveProfile,
+  saveReturnContext,
   seedInitialBillsIfEmpty,
   upsertBill,
 } from "@/lib/storage";
-import { speakReadback, stopSpeaking } from "@/lib/speech";
+import {
+  speakReadback,
+  stopSpeaking,
+  targetLangToSpeechLocale,
+  type SpeechLocale,
+} from "@/lib/speech";
+import { normalizeTargetLanguage } from "@/lib/translateBridge";
 import BusinessProfileModal from "@/components/BusinessProfileModal";
 import CreateVoiceDock, {
   DEMO_PAINTER_TRANSCRIPT,
@@ -63,6 +73,9 @@ export default function BoliBillHomePage() {
     | "sarvam-gemini-cloud"
   >("local-zero-key");
   const [engineLabel, setEngineLabel] = useState("Local Voice · Zero-Key");
+  const [demoVideoUrl, setDemoVideoUrl] = useState(
+    process.env.NEXT_PUBLIC_DEMO_VIDEO_URL || DEFAULT_DEMO_VIDEO_URL
+  );
   const [voiceLocale, setVoiceLocale] = useState<VoiceLocaleOption>("auto");
   const [lastDetectedLang, setLastDetectedLang] =
     useState<TargetLanguage | null>(null);
@@ -71,8 +84,9 @@ export default function BoliBillHomePage() {
   // Sheet modals triggered from AppHeader overflow menu
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [workspaceSheet, setWorkspaceSheet] = useState<
-    "simulator" | "pilot" | "keyterms" | null
+    "simulator" | "demo" | "keyterms" | null
   >(null);
+  const hydratedRouteRef = useRef(false);
 
   // SQLite & local bill state
   const [bills, setBills] = useState<Bill[]>([]);
@@ -108,6 +122,8 @@ export default function BoliBillHomePage() {
   const [undoSnapshot, setUndoSnapshot] = useState<Bill | null>(null);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const toastTimerRef = useRef<number | null>(null);
+
+  const ownerLang: TargetLanguage = profile.defaultLang || "en";
 
   const showToast = useCallback(
     (msg: string, snapshot?: Bill | null) => {
@@ -208,6 +224,7 @@ export default function BoliBillHomePage() {
               upiVpa?: string;
               phone?: string | null;
               gstin?: string | null;
+              defaultLang?: string;
             };
           } | null
         ) => {
@@ -218,6 +235,10 @@ export default function BoliBillHomePage() {
             phone: data.profile.phone ?? localProf.phone ?? "",
             city: localProf.city || "Pune",
             gstin: data.profile.gstin ?? localProf.gstin ?? "",
+            defaultLang:
+              localProf.defaultLang && localProf.defaultLang !== "en"
+                ? localProf.defaultLang
+                : normalizeTargetLanguage(data.profile.defaultLang || "en"),
           };
           setProfile(merged);
           saveProfile(merged);
@@ -228,6 +249,46 @@ export default function BoliBillHomePage() {
     const seeded = seedInitialBillsIfEmpty();
     setBills(seeded);
     setLedgerPendingCount(seeded.filter((b) => b.status !== "Paid").length);
+
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const paramTab = normalizeContractorTab(sp.get("tab"));
+      const paramBillId = sp.get("billId");
+      const storedCtx = loadReturnContext();
+      const targetTab = paramTab || storedCtx?.tab;
+      const targetBillId =
+        paramBillId || (targetTab === "create" ? storedCtx?.billId || null : null);
+
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+      if (targetTab === "create" && targetBillId) {
+        const localMatch = seeded.find((b) => b.id === targetBillId);
+        if (localMatch) {
+          setActiveBill(localMatch);
+          setReadbackText(buildReadbackText(localMatch));
+          if (storedCtx?.billId === targetBillId && storedCtx.phase === 2) {
+            setConfirmedPhaseSignal({
+              billId: localMatch.id,
+              phase: 2,
+              tick: Date.now(),
+            });
+          }
+        } else {
+          fetch(`/api/bills/${encodeURIComponent(targetBillId)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data: { bill?: LedgerBillRow } | null) => {
+              if (!data?.bill) return;
+              const restored = ledgerRowToClientBill(data.bill);
+              setBills(upsertBill(restored));
+              setActiveBill(restored);
+              setReadbackText(buildReadbackText(restored));
+            })
+            .catch(() => {});
+        }
+      }
+      hydratedRouteRef.current = true;
+    }
 
     if (seeded.length > 0) {
       fetch("/api/bills/sync", {
@@ -250,6 +311,7 @@ export default function BoliBillHomePage() {
           engine?: string;
           voiceEngine?: string;
           label?: string;
+          demoVideoUrl?: string;
         }) => {
           if (
             data.voiceEngine === "sarvam-cloud" ||
@@ -273,6 +335,9 @@ export default function BoliBillHomePage() {
           if (data.label) {
             setEngineLabel(data.label);
           }
+          if (data.demoVideoUrl) {
+            setDemoVideoUrl(data.demoVideoUrl);
+          }
         }
       )
       .catch(() => {
@@ -287,7 +352,7 @@ export default function BoliBillHomePage() {
   }, [refreshCountsFromApi]);
 
   const triggerReadback = useCallback(
-    (text: string, lang: BillLanguage, forcePlay = false) => {
+    (text: string, lang: SpeechLocale | BillLanguage, forcePlay = false) => {
       if ((isMuted && !forcePlay) || !text.trim()) return;
       speakReadback(
         text,
@@ -314,9 +379,12 @@ export default function BoliBillHomePage() {
       }
       setBills(upsertBill(result.bill));
       setActiveTab("create");
-      triggerReadback(result.readbackText, result.bill.language);
+      triggerReadback(
+        result.readbackText,
+        targetLangToSpeechLocale(ownerLang)
+      );
     },
-    [showToast, triggerReadback]
+    [ownerLang, showToast, triggerReadback]
   );
 
   const callParseApi = async (
@@ -329,7 +397,13 @@ export default function BoliBillHomePage() {
       const res = await fetch("/api/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript, mode, existingBill, spokenLang }),
+        body: JSON.stringify({
+          transcript,
+          mode,
+          existingBill,
+          spokenLang,
+          ownerLang,
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as ParseResult & {
@@ -352,9 +426,10 @@ export default function BoliBillHomePage() {
       bill: {
         ...localRes.bill,
         detectedLang: detected,
-        customerLang: localRes.bill.customerLang || detected || "hi",
+        customerLang: localRes.bill.customerLang || detected || ownerLang,
         langSource: localRes.bill.langSource || "detected",
       },
+      readbackText: buildReadbackText(localRes.bill, ownerLang),
     };
   };
 
@@ -384,7 +459,7 @@ export default function BoliBillHomePage() {
               .reduce((sum, b) => sum + b.grandTotalPaise, 0);
             const msg = `Aaj ki kul sale: ₹${fromPaise(todayTotalPaise).toLocaleString("en-IN")}`;
             setLedgerVoiceBanner(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
           } else {
             showToast("Could not load today's sale summary.");
           }
@@ -395,13 +470,17 @@ export default function BoliBillHomePage() {
           const res = await fetch("/api/ledger/query", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ query: transcript, bills: dbBills }),
+            body: JSON.stringify({
+              query: transcript,
+              bills: dbBills,
+              responseLang: ownerLang,
+            }),
           });
           if (res.ok) {
             const data = (await res.json()) as { answer?: string };
             const msg = data.answer || "Kul udhaar check complete.";
             setLedgerVoiceBanner(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
           } else {
             showToast("Could not load top debtors summary.");
           }
@@ -409,12 +488,14 @@ export default function BoliBillHomePage() {
         }
 
         if (intent.type === "pending_summary") {
-          const res = await fetch("/api/ledger/briefing?lang=hi-en");
+          const res = await fetch(
+            `/api/ledger/briefing?lang=${encodeURIComponent(ownerLang)}`
+          );
           if (res.ok) {
             const data = (await res.json()) as { script?: string };
             const msg = data.script || "Kul udhaar check complete.";
             setLedgerVoiceBanner(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
           } else {
             showToast("Could not load pending udhaar summary.");
           }
@@ -452,7 +533,7 @@ export default function BoliBillHomePage() {
               ? `${intent.customerQuery} par koi pending udhaar nahi mila.`
               : "Koi pending udhaar nahi hai — sab clear hai.";
             setLedgerVoiceBanner(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
             return;
           }
 
@@ -504,7 +585,11 @@ export default function BoliBillHomePage() {
           const res = await fetch("/api/ledger/query", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ query: transcript, bills: dbBills }),
+            body: JSON.stringify({
+              query: transcript,
+              bills: dbBills,
+              responseLang: ownerLang,
+            }),
           });
           if (res.ok) {
             const data = (await res.json()) as { answer?: string };
@@ -512,7 +597,7 @@ export default function BoliBillHomePage() {
               data.answer ||
               `${intent.customerQuery} par koi pending bill nahi mila.`;
             setLedgerVoiceBanner(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
           } else {
             showToast("Could not query customer balance.");
           }
@@ -540,7 +625,7 @@ export default function BoliBillHomePage() {
             const msg = `${intent.customerQuery} par koi unpaid bill nahi mila.`;
             setLedgerVoiceBanner(msg);
             showToast(msg);
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
             return;
           }
           const payRes = await fetch(`/api/bills/${target.id}/payment`, {
@@ -562,7 +647,7 @@ export default function BoliBillHomePage() {
             showToast(
               `✓ Recorded ₹${intent.amountRupees.toLocaleString("en-IN")} payment`
             );
-            triggerReadback(msg, "hi-IN", true);
+            triggerReadback(msg, targetLangToSpeechLocale(ownerLang), true);
             setRefreshTick((t) => t + 1);
             void refreshCountsFromApi();
           } else {
@@ -604,6 +689,7 @@ export default function BoliBillHomePage() {
   const heroMic = useVoiceCapture({
     voiceEngine,
     locale: voiceLocale,
+    fallbackLocale: targetLangToSpeechLocale(ownerLang),
     continuous: true,
     withRms: true,
     onTranscript: (spoken, detected) => {
@@ -797,22 +883,58 @@ export default function BoliBillHomePage() {
     }
   };
 
+  useEffect(() => {
+    if (!hydratedRouteRef.current || typeof window === "undefined") return;
+    const phaseNow: 1 | 2 =
+      activeBill &&
+      confirmedPhaseSignal?.billId === activeBill.id &&
+      confirmedPhaseSignal.phase === 2
+        ? 2
+        : 1;
+    saveReturnContext({
+      tab: activeTab,
+      billId: activeTab === "create" ? activeBill?.id || null : null,
+      phase: phaseNow,
+    });
+    const params = new URLSearchParams();
+    params.set("tab", activeTab);
+    if (activeTab === "create" && activeBill?.id) {
+      params.set("billId", activeBill.id);
+    }
+    const nextRelativeUrl = `/?${params.toString()}`;
+    const currentRelativeUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentRelativeUrl !== nextRelativeUrl) {
+      window.history.replaceState(null, "", nextRelativeUrl);
+    }
+  }, [activeTab, activeBill, confirmedPhaseSignal]);
+
   const handleOpenBuyerVerify = async () => {
     if (activeBill) {
       const saved = await handleConfirmAndPersist(activeBill);
       if (saved === null) return;
       const targetBill = saved || activeBill;
+      saveReturnContext({
+        tab: activeTab,
+        billId: activeTab === "create" ? targetBill.id : null,
+        phase:
+          confirmedPhaseSignal?.billId === targetBill.id &&
+          confirmedPhaseSignal.phase === 2
+            ? 2
+            : 1,
+      });
       router.push(
-        `/verify/${encodeURIComponent(targetBill.id)}?d=${encodePortableBillParam(targetBill)}`
+        buildVerifyPath(targetBill, {
+          fromTab: activeTab,
+          activeBillId: activeTab === "create" ? targetBill.id : null,
+        })
       );
       return;
     }
     if (dbBills[0]?.id) {
       const cachedBill = ledgerRowToClientBill(dbBills[0]);
       setBills(upsertBill(cachedBill));
-      router.push(
-        `/verify/${encodeURIComponent(dbBills[0].id)}?d=${encodePortableBillParam(cachedBill)}`
-      );
+      saveReturnContext({ tab: activeTab, billId: null });
+      router.push(buildVerifyPath(cachedBill, { fromTab: activeTab }));
       return;
     }
     showToast("Create or simulate a bill first to open Buyer /verify page.");
@@ -839,9 +961,24 @@ export default function BoliBillHomePage() {
         upiVpa: updated.upiId,
         phone: updated.phone || null,
         gstin: updated.gstin || null,
+        defaultLang: updated.defaultLang || "en",
       }),
     }).catch(() => {});
     showToast("Saved business profile");
+  };
+
+  const handleChangeOwnerLang = (nextLang: TargetLanguage) => {
+    const updated: BusinessProfile = { ...profile, defaultLang: nextLang };
+    setProfile(updated);
+    saveProfile(updated);
+    fetch("/api/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ defaultLang: nextLang }),
+    }).catch(() => {});
+    if (activeBill) {
+      setReadbackText(buildReadbackText(activeBill, nextLang));
+    }
   };
 
   const seenCustomerNames = new Set<string>();
@@ -862,17 +999,14 @@ export default function BoliBillHomePage() {
     activeBill || (dbBills[0] ? ledgerRowToClientBill(dbBills[0]) : null);
   const verifyTargetId = verifyTargetBill?.id || null;
   const verifyTargetHref = verifyTargetBill
-    ? `/verify/${encodeURIComponent(verifyTargetBill.id)}?d=${encodePortableBillParam(verifyTargetBill)}`
+    ? buildVerifyPath(verifyTargetBill, {
+        fromTab: activeTab,
+        activeBillId: activeTab === "create" && activeBill ? activeBill.id : null,
+      })
     : null;
 
   return (
-    <div
-      className={`w-full overflow-x-hidden flex flex-col items-center md:pb-8 bg-[#F8FAFC] md:bg-[#0B1120] ${
-        activeTab === "bot"
-          ? "h-[100dvh] md:h-auto md:min-h-[100dvh]"
-          : "min-h-[100dvh]"
-      }`}
-    >
+    <div className="w-full h-[100dvh] overflow-hidden flex flex-col items-center md:pb-4 bg-[#F8FAFC] md:bg-[#0B1120]">
       {/* Desktop-only top Judge & System Perspective Bar */}
       <DesktopPerspectiveBar
         surface="contractor"
@@ -882,31 +1016,29 @@ export default function BoliBillHomePage() {
         onOpenVerify={() => void handleOpenBuyerVerify()}
       />
 
-      {/* Responsive Shell: Full-bleed on <768px mobile, centered 440px phone frame on md+ desktop */}
-      <main
-        className={`w-full min-w-0 md:max-w-[440px] md:mx-auto md:pt-3 flex-1 flex flex-col ${
-          activeTab === "bot" ? "min-h-0" : ""
-        }`}
-      >
-        <div
-          className={`flex-1 flex flex-col min-w-0 w-full bg-[#F8FAFC] text-[#0F172A] md:rounded-[30px] md:border-[3px] md:border-slate-800 md:shadow-2xl md:min-h-[780px] md:max-h-[850px] overflow-hidden relative ${
-            activeTab === "bot" ? "min-h-0" : ""
-          }`}
-        >
+      {/* Responsive Shell: Full-bleed viewport lock on <768px mobile, centered 440px phone frame on md+ desktop */}
+      <main className="w-full min-w-0 md:max-w-[440px] md:mx-auto md:pt-3 flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col min-w-0 w-full bg-[#F8FAFC] text-[#0F172A] md:rounded-[30px] md:border-[3px] md:border-slate-800 md:shadow-2xl md:max-h-[840px] overflow-hidden relative">
           {/* Top Compact Shop Header + Expanding Dark ReadbackBar */}
           <AppHeader
             profile={profile}
+            ownerLang={ownerLang}
+            onChangeOwnerLang={handleChangeOwnerLang}
             engineMode={engineMode}
             voiceEngine={voiceEngine}
             verifyBillId={verifyTargetId}
             verifyHref={verifyTargetHref}
             readbackText={activeTab === "create" && activeBill ? readbackText : ""}
-            readbackLanguage={activeBill?.language || "hi-IN"}
+            readbackLanguage={targetLangToSpeechLocale(ownerLang)}
             isMuted={isMuted}
             isSpeaking={isSpeaking}
             onReplayReadback={() =>
               activeBill &&
-              triggerReadback(readbackText, activeBill.language, true)
+              triggerReadback(
+                readbackText,
+                targetLangToSpeechLocale(ownerLang),
+                true
+              )
             }
             onToggleMute={() => {
               if (!isMuted) stopSpeaking();
@@ -936,6 +1068,18 @@ export default function BoliBillHomePage() {
               if (sheet === "profile") setProfileModalOpen(true);
               else setWorkspaceSheet(sheet);
             }}
+            onSaveVerifyReturnContext={() =>
+              saveReturnContext({
+                tab: activeTab,
+                billId: activeTab === "create" ? activeBill?.id || null : null,
+                phase:
+                  activeBill &&
+                  confirmedPhaseSignal?.billId === activeBill.id &&
+                  confirmedPhaseSignal.phase === 2
+                    ? 2
+                    : 1,
+              })
+            }
           />
 
           {/* Scrollable Tab Workspace */}
@@ -955,6 +1099,7 @@ export default function BoliBillHomePage() {
             {activeTab === "create" && (
               <>
                 <CreateVoiceDock
+                  ownerLang={ownerLang}
                   voiceLocale={voiceLocale}
                   onVoiceLocaleChange={setVoiceLocale}
                   onTranscriptSubmit={handleTranscriptSubmit}
@@ -977,6 +1122,7 @@ export default function BoliBillHomePage() {
                   <VerificationCard
                     bill={activeBill}
                     profile={profile}
+                    ownerLang={ownerLang}
                     voiceEngine={voiceEngine}
                     appliedCorrections={appliedCorrections}
                     customerMatches={customerMatches}
@@ -1006,6 +1152,7 @@ export default function BoliBillHomePage() {
             {activeTab === "khata" && (
               <CustomerKhataTab
                 profile={profile}
+                ownerLang={ownerLang}
                 engineMode={voiceEngine}
                 refreshKey={refreshTick}
                 onLedgerChanged={() => {
@@ -1024,6 +1171,7 @@ export default function BoliBillHomePage() {
 
             {activeTab === "bot" && (
               <WhatsAppBotTab
+                ownerLang={ownerLang}
                 refreshKey={refreshTick}
                 voiceEngine={voiceEngine}
                 onOpenSimulator={() => setWorkspaceSheet("simulator")}
@@ -1039,6 +1187,7 @@ export default function BoliBillHomePage() {
           {/* Sticky Bottom Nav with Floating 76px Hero Mic */}
           <BottomNav
             activeTab={activeTab}
+            ownerLang={ownerLang}
             onSelectTab={(tab) => setActiveTab(tab)}
             onHeroMicClick={() => {
               if (heroMic.isListening) completeVoiceCapture();
@@ -1067,6 +1216,7 @@ export default function BoliBillHomePage() {
       {/* Unified Overflow Menu BottomSheets */}
       <WorkspaceSheets
         activeSheet={workspaceSheet}
+        demoVideoUrl={demoVideoUrl}
         onClose={() => setWorkspaceSheet(null)}
         onNavigateTab={(tab) => setActiveTab(tab)}
         onNotifyToast={(msg) => showToast(msg)}

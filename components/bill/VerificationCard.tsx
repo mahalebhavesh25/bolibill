@@ -19,14 +19,18 @@ import {
 import {
   buildUpiLink,
   buildVerificationSealData,
+  buildVerifyPath,
   buildWhatsAppShareUrl,
   downloadBillPdf,
-  encodePortableBillParam,
+  resolvePdfLanguagePair,
 } from "@/lib/exportHelpers";
+import { getUiStrings } from "@/lib/i18n";
+import { saveReturnContext } from "@/lib/storage";
 import {
   getBilingualBillLabels,
   translateBillViaApi,
 } from "@/lib/translateBridge";
+import { targetLangToSpeechLocale } from "@/lib/speech";
 import { useVoiceCapture } from "@/lib/useVoiceCapture";
 import LineItemRow from "./LineItemRow";
 import BottomSheet from "@/components/ui/BottomSheet";
@@ -34,6 +38,7 @@ import BottomSheet from "@/components/ui/BottomSheet";
 interface VerificationCardProps {
   bill: Bill;
   profile: BusinessProfile;
+  ownerLang?: TargetLanguage;
   voiceEngine?: "local-zero-key" | "sarvam-cloud";
   appliedCorrections: string[];
   customerMatches?: CustomerRecord[];
@@ -63,6 +68,7 @@ const BUYER_LANG_OPTIONS: Array<{ code: TargetLanguage; label: string }> = [
 export default function VerificationCard({
   bill,
   profile,
+  ownerLang = "en",
   voiceEngine = "local-zero-key",
   appliedCorrections,
   customerMatches = [],
@@ -77,10 +83,14 @@ export default function VerificationCard({
   onTriggerUndoToast,
   onNotifyToast,
 }: VerificationCardProps) {
+  const t = getUiStrings(ownerLang);
   const [phase, setPhase] = useState<1 | 2>(1);
   const [viewMode, setViewMode] = useState<"owner" | "customer">("owner");
+  const [ownerTranslatedMap, setOwnerTranslatedMap] = useState<
+    Record<string, { name: string; unit: string }>
+  >({});
   const [customerLang, setCustomerLang] = useState<TargetLanguage>(
-    bill.customerLang || bill.detectedLang || "hi"
+    bill.customerLang || bill.detectedLang || ownerLang
   );
   const [langOverridden, setLangOverridden] = useState<boolean>(
     bill.langSource === "manual"
@@ -130,9 +140,38 @@ export default function VerificationCard({
 
   // Keep customer language synced without resetting active step/phase
   useEffect(() => {
-    setCustomerLang(bill.customerLang || bill.detectedLang || "hi");
+    setCustomerLang(bill.customerLang || bill.detectedLang || ownerLang);
     setLangOverridden(bill.langSource === "manual");
-  }, [bill.customerLang, bill.detectedLang, bill.langSource]);
+  }, [bill.customerLang, bill.detectedLang, bill.langSource, ownerLang]);
+
+  // Translate Owner View items cleanly when contractor sets ownerLang !== "en"
+  useEffect(() => {
+    let active = true;
+    if (ownerLang === "en") {
+      setOwnerTranslatedMap({});
+      return;
+    }
+    translateBillViaApi({
+      items: bill.items,
+      sourceLang: bill.language,
+      targetLang: ownerLang,
+    })
+      .then((res) => {
+        if (!active) return;
+        const map: Record<string, { name: string; unit: string }> = {};
+        for (const it of res.items) {
+          map[it.id] = {
+            name: it.translatedName || it.name,
+            unit: it.translatedUnit || it.unit,
+          };
+        }
+        setOwnerTranslatedMap(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ownerLang, bill.items, bill.language]);
 
   // Generate real scannable UPI QR code
   useEffect(() => {
@@ -186,6 +225,7 @@ export default function VerificationCard({
   const speakFixVoice = useVoiceCapture({
     voiceEngine,
     locale: bill.language,
+    fallbackLocale: targetLangToSpeechLocale(ownerLang),
     continuous: true,
     withRms: false,
     silenceTimeoutMs: 3500,
@@ -329,13 +369,16 @@ export default function VerificationCard({
         });
         billForPdf = { ...billForPdf, items: translated.items };
       }
-      await downloadBillPdf(billForPdf, profile, {
-        dualLanguage: customerLang !== "en",
+      const pair = resolvePdfLanguagePair(ownerLang, customerLang);
+      await downloadBillPdf(billForPdf, { ...profile, defaultLang: ownerLang }, {
+        dualLanguage: pair.isDual,
+        ownerLang,
         customerLang,
       });
-      onNotifyToast?.(
-        `Downloaded bilingual PDF (${getBilingualBillLabels(customerLang).languageName})!`
-      );
+      const labelPair = pair.secondaryLang
+        ? `${pair.primaryLang.toUpperCase()} + ${pair.secondaryLang.toUpperCase()}`
+        : pair.primaryLang.toUpperCase();
+      onNotifyToast?.(`Downloaded PDF (${labelPair})!`);
     } finally {
       setPdfBusy(false);
     }
@@ -370,13 +413,13 @@ export default function VerificationCard({
   let statusText = `${bill.docType.toUpperCase()} v${bill.version}`;
   let statusClass = "bg-emerald-50 text-emerald-800 border-emerald-200";
   if (bill.status === "Paid") {
-    statusText = "PAID ✓";
+    statusText = t.paidVerifiedPill;
     statusClass = "bg-emerald-600 text-white border-emerald-600";
   } else if (bill.version > 1) {
     statusText = `REVISED v${bill.version}`;
     statusClass = "bg-blue-50 text-blue-800 border-blue-200";
   } else if (hasTbd) {
-    statusText = "NEEDS RATE";
+    statusText = t.needsRateBadge;
     statusClass = "bg-amber-50 text-amber-800 border-amber-200";
   }
 
@@ -399,7 +442,7 @@ export default function VerificationCard({
                   : "bg-slate-100 text-slate-500 hover:bg-slate-200"
               }`}
             >
-              Step 1 · Verify &amp; Fix
+              {t.step1Title}
             </button>
             <span className="text-slate-300 text-xs">→</span>
             <button
@@ -411,7 +454,7 @@ export default function VerificationCard({
                   : "bg-slate-100 text-slate-500 hover:bg-slate-200"
               }`}
             >
-              Step 2 · Dispatch
+              {t.step2Title}
             </button>
           </div>
 
@@ -512,10 +555,17 @@ export default function VerificationCard({
               appliedCorrections.find((c) =>
                 c.toLowerCase().includes(item.name.toLowerCase())
               ) || null;
+            const ownerTr =
+              viewMode === "owner" && ownerLang !== "en"
+                ? ownerTranslatedMap[item.id]
+                : undefined;
+            const displayItem = ownerTr
+              ? { ...item, name: ownerTr.name, unit: ownerTr.unit }
+              : item;
             return (
               <LineItemRow
                 key={item.id}
-                item={item}
+                item={displayItem}
                 viewMode={phase === 2 ? viewMode : "owner"}
                 isHighlighted={lastModifiedItemId === item.id}
                 correctionBadge={matchedCorrection}
@@ -541,7 +591,7 @@ export default function VerificationCard({
         {/* ZONE 3: SHADED FINANCIAL SUMMARY ZONE */}
         <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-600">
-            <span>Subtotal ({bill.items.length} items)</span>
+            <span>{t.subtotalLabel} ({bill.items.length})</span>
             <span className="font-mono font-semibold tabular-nums">
               ₹{bill.subtotal.toLocaleString("en-IN")}
             </span>
@@ -560,7 +610,7 @@ export default function VerificationCard({
                 className="w-4 h-4 rounded text-emerald-700 border-slate-300 focus:ring-emerald-600"
               />
               <span className="font-semibold text-slate-700">
-                Include 18% GST
+                {t.gst18Label}
               </span>
             </label>
             <span className="font-mono font-semibold text-slate-600 tabular-nums">
@@ -573,7 +623,7 @@ export default function VerificationCard({
               htmlFor="advance-pct-select"
               className="font-semibold text-slate-700"
             >
-              Advance %
+              {t.advanceLabel} %
             </label>
             <select
               id="advance-pct-select"
@@ -599,7 +649,7 @@ export default function VerificationCard({
           {/* Primary Focal Point: Grand Total (32px Bold Tabular) */}
           <div className="pt-2.5 border-t border-slate-200 flex items-baseline justify-between gap-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-              Grand Total
+              {t.grandTotalLabel}
             </span>
             <span className="text-[32px] leading-none font-extrabold font-mono text-slate-900 tabular-nums">
               ₹{bill.grandTotal.toLocaleString("en-IN")}
@@ -611,10 +661,10 @@ export default function VerificationCard({
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-extrabold text-emerald-950 block">
-                  Advance Due ({bill.advancePct}%)
+                  {t.advanceLabel} ({bill.advancePct}%)
                 </span>
                 <span className="text-[11px] text-emerald-700">
-                  Balance later:{" "}
+                  {t.balanceDueLabel}:{" "}
                   <strong className="font-mono tabular-nums">
                     ₹{balanceLater.toLocaleString("en-IN")}
                   </strong>
@@ -628,7 +678,7 @@ export default function VerificationCard({
 
           {typeof bill.paidPaise === "number" && bill.paidPaise > 0 && (
             <div className="flex items-center justify-between text-xs font-bold text-emerald-800 pt-1">
-              <span>Balance Remaining</span>
+              <span>{t.balanceDueLabel}</span>
               <span className="font-mono tabular-nums">
                 ₹
                 {Math.round((bill.balanceDuePaise || 0) / 100).toLocaleString(
@@ -645,7 +695,7 @@ export default function VerificationCard({
             SHA-256: <strong className="text-slate-700">{hashDisplay}</strong>
           </span>
           <span className="text-emerald-700 font-bold shrink-0">
-            ✓ Tamper-Sealed
+            ✓ {t.tamperSealedLabel}
           </span>
         </div>
 
@@ -659,7 +709,7 @@ export default function VerificationCard({
               className="min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-extrabold text-xs flex items-center justify-center gap-2 transition disabled:opacity-60"
             >
               <span>🎙️</span>
-              <span>{isApplyingFix ? "Fixing..." : "Speak Fix"}</span>
+              <span>{isApplyingFix ? t.processingBtn : t.speakFixBtn}</span>
             </button>
 
             <button
@@ -668,8 +718,7 @@ export default function VerificationCard({
               disabled={confirmBusy}
               className="min-h-12 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md transition disabled:opacity-60"
             >
-              <span>{confirmBusy ? "Sealing..." : "Confirm Bill"}</span>
-              <span>→</span>
+              <span>{confirmBusy ? t.savingBtn : t.confirmBillBtn}</span>
             </button>
           </div>
         )}
@@ -685,8 +734,8 @@ export default function VerificationCard({
                   className="text-xs font-extrabold text-blue-950"
                 >
                   {bill.langSource === "saved" || langOverridden
-                    ? `Saved for ${bill.customerName}: ${getLanguageChipLabel(customerLang)}`
-                    : `Customer Language: Auto (${getShortLanguageLabel(customerLang)})`}
+                    ? `${bill.customerName}: ${getLanguageChipLabel(customerLang)}`
+                    : `${t.customerLangTitle}: ${getShortLanguageLabel(customerLang)}`}
                 </label>
 
                 <select
@@ -719,7 +768,7 @@ export default function VerificationCard({
                         : "font-bold text-blue-800"
                     }`}
                   >
-                    Owner View
+                    {t.ownerViewTab}
                   </button>
                   <button
                     type="button"
@@ -730,12 +779,12 @@ export default function VerificationCard({
                         : "font-bold text-blue-800"
                     }`}
                   >
-                    Customer View
+                    {t.customerViewTab}
                   </button>
                 </div>
 
                 <span className="text-[10px] font-mono font-semibold text-blue-800">
-                  {translating ? "Translating..." : "🔒 Digits Locked"}
+                  {translating ? t.translating : `🔒 ${t.digitsLocked}`}
                 </span>
               </div>
             </div>
@@ -746,7 +795,7 @@ export default function VerificationCard({
                 htmlFor="wa-recipient-phone"
                 className="block text-xs font-bold text-slate-700 mb-1"
               >
-                Customer WhatsApp (Optional · No contact save needed)
+                {t.whatsappPhoneLabel}
               </label>
               <div className="flex items-center gap-2">
                 <span className="min-h-12 px-3 rounded-xl bg-slate-100 border border-slate-300 text-xs font-mono font-bold text-slate-700 flex items-center">
@@ -772,7 +821,7 @@ export default function VerificationCard({
               className="w-full min-h-12 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition"
             >
               <span>📲</span>
-              <span>Send on WhatsApp</span>
+              <span>{t.sendOnWhatsappBtn}</span>
             </button>
 
             {/* Secondary PDF & Buyer Sign-Off Actions */}
@@ -783,15 +832,25 @@ export default function VerificationCard({
                 className="min-h-12 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-extrabold text-xs flex items-center justify-center gap-1.5"
               >
                 <span>📄</span>
-                <span>Bilingual PDF</span>
+                <span>{t.bilingualPdfBtn}</span>
               </button>
 
               <Link
-                href={`/verify/${encodeURIComponent(bill.id)}?d=${encodePortableBillParam(bill)}`}
+                href={buildVerifyPath(bill, {
+                  fromTab: "create",
+                  activeBillId: bill.id,
+                })}
+                onClick={() =>
+                  saveReturnContext({
+                    tab: "create",
+                    billId: bill.id,
+                    phase: 2,
+                  })
+                }
                 className="min-h-12 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-extrabold text-xs flex items-center justify-center gap-1.5"
               >
                 <span>🔐</span>
-                <span>Buyer Sign-Off</span>
+                <span>{t.buyerSignOffBtn}</span>
               </Link>
             </div>
           </div>
@@ -801,8 +860,8 @@ export default function VerificationCard({
       {/* Collapsible Noisy Site / Wispr Flow Dictation Fallback */}
       <details className="bg-white rounded-2xl border border-slate-200 p-4">
         <summary className="text-xs font-extrabold text-slate-700 cursor-pointer select-none flex items-center justify-between">
-          <span>⌨️ Noisy Site / Wispr Flow Dictation Fallback</span>
-          <span className="text-[11px] font-medium text-slate-400">Expand</span>
+          <span>⌨️ {t.wisprDrawerTitle}</span>
+          <span className="text-[11px] font-medium text-slate-400">+</span>
         </summary>
         <div className="mt-3 space-y-2.5">
           <textarea

@@ -1331,19 +1331,38 @@ export function buildMorningBriefing(
   const c2 = topOverdueCustomers[1];
 
   let script = "";
+  const cleanLang = String(lang || "hi").trim().toLowerCase();
+  const isMr = cleanLang.startsWith("mr");
+  const isKn = cleanLang.startsWith("kn");
+  const isTa = cleanLang.startsWith("ta");
+  const isEn = cleanLang.startsWith("en");
+
   if (bills.length === 0) {
-    script =
-      lang === "mr"
-        ? "Namaskar! Aaj kontahi udhaar baaki nahi aahe. Sarv hisaab clear aahe."
-        : lang === "en"
-          ? "Good morning! You have zero pending udhaar today. All accounts are settled."
-          : "Namaste! Aaj koi udhaar baaki nahi hai. Saara hisaab clear hai.";
-  } else if (lang === "mr") {
+    script = isMr
+      ? "Namaskar! Aaj kontahi udhaar baaki nahi aahe. Sarv hisaab clear aahe."
+      : isKn
+        ? "ನಮಸ್ಕಾರ! ಇಂದು ಯಾವುದೇ ಬಾಕಿ ಹಣ ಇಲ್ಲ. ಎಲ್ಲಾ ಲೆಕ್ಕಾಚಾರ ಪೂರ್ಣವಾಗಿದೆ."
+        : isTa
+          ? "வணக்கம்! இன்று எந்த பாக்கியும் இல்லை. அனைத்து கணக்குகளும் முடிந்துவிட்டன."
+          : isEn
+            ? "Good morning! You have zero pending udhaar today. All accounts are settled."
+            : "Namaste! Aaj koi udhaar baaki nahi hai. Saara hisaab clear hai.";
+  } else if (isMr) {
     const topPart = c1
       ? ` Sarvat jaasta baaki ${c1.customerName} (${formatINRFromPaise(c1.pendingBalancePaise)})${c2 ? ` aani ${c2.customerName} (${formatINRFromPaise(c2.pendingBalancePaise)})` : ""} kade aahe.`
       : "";
     script = `Namaskar! Aajcha hisaab: ${bills.length} billanmadhe ekun Rs. ${totalText} udhaar baaki aahe.${topPart} Reminder pathavnyasathi 'Remind' var tap kara.`;
-  } else if (lang === "en") {
+  } else if (isKn) {
+    const topPart = c1
+      ? ` ಅತಿ ಹೆಚ್ಚು ಬಾಕಿ ${c1.customerName} (${formatINRFromPaise(c1.pendingBalancePaise)})${c2 ? ` ಮತ್ತು ${c2.customerName} (${formatINRFromPaise(c2.pendingBalancePaise)})` : ""} ಅವರಲ್ಲಿದೆ.`
+      : "";
+    script = `ನಮಸ್ಕಾರ! ಇಂದಿನ ಲೆಕ್ಕ: ${bills.length} ಬಿಲ್‌ಗಳಲ್ಲಿ ಒಟ್ಟು Rs. ${totalText} ಬಾಕಿ ಇದೆ.${topPart} ಜ್ಞಾಪನೆ ಕಳುಹಿಸಲು 'Remind' ಒತ್ತಿ.`;
+  } else if (isTa) {
+    const topPart = c1
+      ? ` அதிக பாக்கி ${c1.customerName} (${formatINRFromPaise(c1.pendingBalancePaise)})${c2 ? ` மற்றும் ${c2.customerName} (${formatINRFromPaise(c2.pendingBalancePaise)})` : ""} இடமிருந்து வரவேண்டும்.`
+      : "";
+    script = `வணக்கம்! இன்றைய கணக்கு: ${bills.length} பில்களில் மொத்தம் Rs. ${totalText} பாக்கி உள்ளது.${topPart} நினைவூட்டல் அனுப்ப 'Remind' அழுத்தவும்.`;
+  } else if (isEn) {
     const topPart = c1
       ? ` Highest pending: ${c1.customerName} (${formatINRFromPaise(c1.pendingBalancePaise)})${c2 ? ` and ${c2.customerName} (${formatINRFromPaise(c2.pendingBalancePaise)})` : ""}.`
       : "";
@@ -1720,7 +1739,7 @@ export function getBusinessProfileFromLedger(
       shopName: "Mahale Merchants",
       upiVpa: "mahalemerchants@upi",
       phone: null,
-      defaultLang: "hi",
+      defaultLang: "en",
       gstin: null,
       updatedAt: new Date().toISOString(),
     };
@@ -1731,7 +1750,7 @@ export function getBusinessProfileFromLedger(
     shopName: String(row.shop_name || "Mahale Merchants"),
     upiVpa: String(row.upi_vpa || "mahalemerchants@upi"),
     phone: row.phone ? String(row.phone) : null,
-    defaultLang: (String(row.default_lang || "hi") as TargetLanguage),
+    defaultLang: (String(row.default_lang || "en") as TargetLanguage),
     gstin: row.gstin ? String(row.gstin) : null,
     updatedAt: String(row.updated_at || ""),
   };

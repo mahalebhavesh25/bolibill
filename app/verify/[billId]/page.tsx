@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import QRCode from "qrcode";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   FileDown,
   ShieldCheck,
@@ -18,15 +19,19 @@ import {
   ledgerRowToClientBill,
 } from "@/lib/clientMappers";
 import {
+  buildContractorReturnHref,
   DEFAULT_PROFILE,
   loadBills,
   loadProfile,
+  loadReturnContext,
+  normalizeContractorTab,
   upsertBill,
 } from "@/lib/storage";
 import {
   decodePortableBillParam,
   downloadBillPdf,
 } from "@/lib/exportHelpers";
+import { getUiStrings } from "@/lib/i18n";
 import {
   getBilingualBillLabels,
   translateBillViaApi,
@@ -54,6 +59,7 @@ export default function VerifyCustomerParchiPage() {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [buyerLang, setBuyerLang] = useState<TargetLanguage>("en");
+  const bt = getUiStrings(buyerLang);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
@@ -67,6 +73,7 @@ export default function VerifyCustomerParchiPage() {
     | "sarvam-gemini-cloud"
   >("local-zero-key");
   const [engineLabel, setEngineLabel] = useState("Zero-Key Local");
+  const [returnHref, setReturnHref] = useState("/");
 
   const loadBillDetail = useCallback(async () => {
     if (!billId) return;
@@ -173,6 +180,24 @@ export default function VerifyCustomerParchiPage() {
 
   useEffect(() => {
     setProfile(loadProfile());
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const fromTab = normalizeContractorTab(sp.get("from"));
+      const paramBillId = sp.get("billId");
+      const storedCtx = loadReturnContext();
+      if (fromTab) {
+        setReturnHref(
+          buildContractorReturnHref({
+            tab: fromTab,
+            billId:
+              paramBillId ||
+              (fromTab === "create" ? storedCtx?.billId || null : null),
+          })
+        );
+      } else if (storedCtx) {
+        setReturnHref(buildContractorReturnHref(storedCtx));
+      }
+    }
     void loadBillDetail();
     fetch("/api/health")
       .then((r) => r.json())
@@ -236,11 +261,20 @@ export default function VerifyCustomerParchiPage() {
 
   const handleListenVoiceSummary = () => {
     if (!bill) return;
-    const totalRs = fromPaise(bill.grandTotalPaise);
+    const totalRs = fromPaise(bill.grandTotalPaise).toLocaleString("en-IN");
     const dueRs = fromPaise(
       bill.advancePaise > 0 ? bill.advancePaise : bill.balanceDuePaise
-    );
-    const script = `${bill.customerName} ji, total ${totalRs} rupees, payable ${dueRs} rupees.`;
+    ).toLocaleString("en-IN");
+    const script =
+      buyerLang === "mr"
+        ? `${bill.customerName}, एकूण रक्कम ${totalRs} रुपये, देय रक्कम ${dueRs} रुपये.`
+        : buyerLang === "kn"
+          ? `${bill.customerName}, ಒಟ್ಟು ಮೊತ್ತ ${totalRs} ರೂಪಾಯಿ, ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ ${dueRs} ರೂಪಾಯಿ.`
+          : buyerLang === "ta"
+            ? `${bill.customerName}, மொத்த தொகை ${totalRs} ரூபாய், செலுத்த வேண்டியது ${dueRs} ரூபாய்.`
+            : buyerLang === "hi"
+              ? `${bill.customerName} जी, कुल राशि ${totalRs} रुपये, देय राशि ${dueRs} रुपये।`
+              : `${bill.customerName}, grand total Rs. ${totalRs}, payable Rs. ${dueRs}.`;
     speakReadback(
       script,
       targetLangToSpeechLocale(buyerLang),
@@ -257,7 +291,8 @@ export default function VerifyCustomerParchiPage() {
         { ...clientBill, customerLang: buyerLang },
         profile,
         {
-          dualLanguage: buyerLang !== "en",
+          dualLanguage: true,
+          ownerLang: profile.defaultLang || "en",
           customerLang: buyerLang,
         }
       );
@@ -407,6 +442,7 @@ export default function VerifyCustomerParchiPage() {
       <DesktopPerspectiveBar
         surface="customer"
         verifyBillId={billId}
+        contractorHref={returnHref}
         engineMode={engineMode}
         engineLabel={engineLabel}
       />
@@ -415,38 +451,48 @@ export default function VerifyCustomerParchiPage() {
         <div className="flex-1 flex flex-col min-w-0 w-full bg-[#F8FAFC] text-[#0F172A] md:rounded-[30px] md:border-[3px] md:border-slate-800 md:shadow-2xl md:min-h-[780px] overflow-hidden">
           {/* Customer Portal Top Header */}
           <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <span className="text-[11px] font-mono font-bold text-emerald-700 block truncate">
-                bolibill/verify/{billId}
-              </span>
-              <h1 className="text-sm font-extrabold text-slate-900">
-                Verified Digital Parchi
-              </h1>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href={returnHref}
+                aria-label="Back to previous screen"
+                className="min-h-10 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center gap-1 text-xs font-extrabold shrink-0 transition"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>{bt.backBtn}</span>
+              </Link>
+              <div className="min-w-0">
+                <span className="text-[11px] font-mono font-bold text-emerald-700 block truncate">
+                  bolibill/verify/{billId}
+                </span>
+                <h1 className="text-sm font-extrabold text-slate-900 truncate">
+                  {bt.verifiedDigitalParchi}
+                </h1>
+              </div>
             </div>
 
             {isIntegrityFailed ? (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-600 text-white shrink-0">
-                SEAL MISMATCH
+                {bt.sealMismatchPill}
               </span>
             ) : isSuperseded ? (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-700 text-white shrink-0">
-                SUPERSEDED
+                {bt.supersededPill}
               </span>
             ) : isDisputed ? (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 shrink-0">
-                DISPUTED
+                {bt.disputedPill}
               </span>
             ) : isPaid ? (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shrink-0">
-                PAID &amp; VERIFIED ✓
+                {bt.paidVerifiedPill}
               </span>
             ) : isApproved ? (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-blue-600 text-white shrink-0">
-                SCOPE APPROVED ✓
+                {bt.scopeApprovedPill}
               </span>
             ) : (
               <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                PENDING SIGN-OFF
+                {bt.pendingSignOffPill}
               </span>
             )}
           </header>
@@ -477,7 +523,13 @@ export default function VerifyCustomerParchiPage() {
                 </p>
                 {bill.supersededByBillId && (
                   <Link
-                    href={`/verify/${encodeURIComponent(bill.supersededByBillId)}`}
+                    href={`/verify/${encodeURIComponent(bill.supersededByBillId)}${
+                      returnHref.includes("tab=")
+                        ? `?from=${encodeURIComponent(
+                            new URLSearchParams(returnHref.split("?")[1] || "").get("tab") || "khata"
+                          )}`
+                        : ""
+                    }`}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-extrabold text-white"
                   >
                     Open Latest Revision →
@@ -569,10 +621,10 @@ export default function VerifyCustomerParchiPage() {
                       </span>
                       <div className="min-w-0">
                         <span className="text-xs font-extrabold text-slate-900 block">
-                          Listen to Voice Summary
+                          {bt.listenAudioSummaryBtn}
                         </span>
                         <span className="text-[11px] text-slate-500 block truncate">
-                          Dual-Language Audio Recap
+                          {bt.buyerLanguageLabel}
                         </span>
                       </div>
                     </button>
@@ -816,7 +868,7 @@ export default function VerifyCustomerParchiPage() {
                             htmlFor="approver-name"
                             className="block text-xs font-bold text-slate-600 mb-1"
                           >
-                            Your Name (for Scope Sign-Off)
+                            {bt.yourNameSignOffLabel}
                           </label>
                           <input
                             id="approver-name"
@@ -849,8 +901,8 @@ export default function VerifyCustomerParchiPage() {
                         >
                           <ShieldCheck className="h-4 w-4" />
                           {approveBusy
-                            ? "Verifying Seal..."
-                            : "✍️ Approve Scope & Confirm"}
+                            ? bt.verifyingSealBtn
+                            : `✍️ ${bt.approveScopeConfirmBtn}`}
                         </button>
                       )}
 
@@ -861,12 +913,12 @@ export default function VerifyCustomerParchiPage() {
                         className="w-full min-h-12 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow-md transition disabled:opacity-50"
                       >
                         {payBusy
-                          ? "Reconciling UPI..."
-                          : `⚡ Pay ₹${fromPaise(
+                          ? bt.processingBtn
+                          : `⚡ ${bt.payNowDemoBtn} — ₹${fromPaise(
                               bill.advancePaise > 0 && bill.paidPaise === 0
                                 ? bill.advancePaise
                                 : bill.balanceDuePaise
-                            ).toLocaleString("en-IN")} Now (Webhook Demo)`}
+                            ).toLocaleString("en-IN")}`}
                       </button>
 
                       {!isDisputed && (
@@ -877,7 +929,7 @@ export default function VerifyCustomerParchiPage() {
                               onClick={() => setDisputeOpen(true)}
                               className="w-full min-h-10 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-xs font-bold text-rose-800 transition"
                             >
-                              🚩 Flag Scope Issue
+                              🚩 {bt.flagScopeIssueBtn}
                             </button>
                           ) : (
                             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-2">
@@ -925,10 +977,8 @@ export default function VerifyCustomerParchiPage() {
                     >
                       <FileDown className="h-4 w-4" />
                       {pdfBusy
-                        ? "Generating PDF..."
-                        : buyerLang !== "en"
-                          ? `Download Bilingual PDF (EN + ${buyerLang.toUpperCase()})`
-                          : "Download English PDF"}
+                        ? bt.generatingPdfBtn
+                        : `${bt.downloadPdfBtn} (${buyerLang.toUpperCase()})`}
                     </button>
                   )}
                 </section>

@@ -2,12 +2,16 @@
 
 import React, { useState } from "react";
 import { Mic, RotateCcw, VolumeX } from "lucide-react";
+import { getUiStrings } from "@/lib/i18n";
+import { targetLangToSpeechLocale, type SpeechLocale } from "@/lib/speech";
+import type { TargetLanguage } from "@/lib/types";
 import { parseConfirmationCommand } from "@/lib/voiceParser";
 import { useVoiceCapture } from "@/lib/useVoiceCapture";
 
 interface ReadbackBarProps {
+  ownerLang?: TargetLanguage;
   readbackText: string;
-  language: "hi-IN" | "en-IN";
+  language: SpeechLocale;
   voiceEngine?: "local-zero-key" | "sarvam-cloud";
   isMuted: boolean;
   isSpeaking: boolean;
@@ -19,6 +23,7 @@ interface ReadbackBarProps {
 }
 
 export default function ReadbackBar({
+  ownerLang = "en",
   readbackText,
   language,
   voiceEngine = "local-zero-key",
@@ -31,10 +36,12 @@ export default function ReadbackBar({
   onVoiceFixCommand,
 }: ReadbackBarProps) {
   const [lastCmdLabel, setLastCmdLabel] = useState<string | null>(null);
+  const t = getUiStrings(ownerLang);
 
   const voiceCapture = useVoiceCapture({
     voiceEngine,
     locale: language,
+    fallbackLocale: targetLangToSpeechLocale(ownerLang),
     continuous: false,
     withRms: false,
     onTranscript: (spoken) => {
@@ -69,13 +76,13 @@ export default function ReadbackBar({
   if (isMuted) {
     return (
       <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
-        <span className="font-semibold">5s safety readback muted</span>
+        <span className="font-semibold">{t.readbackMuted}</span>
         <button
           type="button"
           onClick={onToggleMute}
           className="font-extrabold text-emerald-700 hover:underline"
         >
-          🔊 Unmute Readback
+          🔊 {t.unmuteReadback}
         </button>
       </div>
     );
@@ -116,7 +123,7 @@ export default function ReadbackBar({
             />
           </div>
           <span className="text-[11px] font-extrabold text-emerald-300 truncate">
-            5s Safety Readback ·{" "}
+            {t.safetyReadbackTitle} ·{" "}
             {voiceEngine === "sarvam-cloud" ? "Bulbul v4" : "Local TTS"}
           </span>
         </div>
@@ -128,7 +135,7 @@ export default function ReadbackBar({
             className="min-h-8 inline-flex items-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white transition"
           >
             <RotateCcw className="h-3 w-3" />
-            Replay
+            {t.replay}
           </button>
           <button
             type="button"
@@ -137,7 +144,7 @@ export default function ReadbackBar({
             className="min-h-8 inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition"
           >
             <VolumeX className="h-3 w-3" />
-            Mute
+            {t.mute}
           </button>
         </div>
       </div>
@@ -159,10 +166,10 @@ export default function ReadbackBar({
         >
           <Mic className="h-3 w-3" />
           {voiceCapture.isProcessing
-            ? "Transcribing..."
+            ? t.parsing
             : voiceCapture.isListening
-              ? 'Listening ("Haan"/"Undo")...'
-              : "Eyes-free approval:"}
+              ? t.listeningCmd
+              : `${t.voiceReplyBtn}:`}
         </button>
 
         <div className="flex items-center gap-1.5">
@@ -171,14 +178,14 @@ export default function ReadbackBar({
             onClick={onConfirmCommand}
             className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] transition"
           >
-            ✓ &ldquo;Haan, bhej do&rdquo;
+            ✓ {t.confirmHaanBtn}
           </button>
           <button
             type="button"
             onClick={onUndoCommand}
             className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] transition"
           >
-            ↩ Undo
+            ↩ {t.undoBtn}
           </button>
         </div>
       </div>

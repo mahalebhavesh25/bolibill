@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertCircle, Mic, Sparkles } from "lucide-react";
+import { getUiStrings } from "@/lib/i18n";
 import type { TargetLanguage, VoiceLocaleOption } from "@/lib/types";
 import {
   detectTranscriptLanguage,
@@ -39,6 +40,7 @@ export interface RecentCustomerChip {
 }
 
 interface CreateVoiceDockProps {
+  ownerLang?: TargetLanguage;
   voiceLocale: VoiceLocaleOption;
   onVoiceLocaleChange: (loc: VoiceLocaleOption) => void;
   onTranscriptSubmit: (
@@ -63,6 +65,7 @@ interface CreateVoiceDockProps {
 }
 
 export default function CreateVoiceDock({
+  ownerLang = "en",
   voiceLocale,
   onVoiceLocaleChange,
   onTranscriptSubmit,
@@ -81,6 +84,7 @@ export default function CreateVoiceDock({
   compactMode = false,
 }: CreateVoiceDockProps) {
   const [manualText, setManualText] = useState("");
+  const t = getUiStrings(ownerLang);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,11 +103,11 @@ export default function CreateVoiceDock({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Voice Input Language
+            {t.voiceInputLanguage}
           </span>
           {lastDetectedLang && (
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-              Detected: {getShortLanguageLabel(lastDetectedLang)}
+              {t.detectedPrefix}: {getShortLanguageLabel(lastDetectedLang)}
             </span>
           )}
         </div>
@@ -138,10 +142,10 @@ export default function CreateVoiceDock({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Quick Voice Scenarios
+            {t.quickVoiceScenarios}
           </span>
           <span className="text-[11px] text-slate-400 font-medium">
-            Tap to parse live
+            {t.tapToParseLive}
           </span>
         </div>
 
@@ -194,7 +198,7 @@ export default function CreateVoiceDock({
       {recentCustomers.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-bold text-slate-400 mr-0.5">
-            Recent:
+            {t.recentCustomers}:
           </span>
           {recentCustomers.map((rc) => (
             <button
@@ -216,7 +220,7 @@ export default function CreateVoiceDock({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping" />
               <span className="text-xs font-extrabold text-slate-900">
-                {isParsing ? "Parsing your parchi..." : "Sun raha hoon..."}
+                {isParsing ? t.parsing : t.listeningNow}
               </span>
             </div>
             <div className="flex items-end gap-0.5 h-4" aria-hidden="true">
@@ -244,14 +248,14 @@ export default function CreateVoiceDock({
                 onClick={onCancelVoiceCapture}
                 className="min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
               >
-                Cancel
+                {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={onCompleteVoiceCapture}
                 className="min-h-12 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow"
               >
-                Tap to Finish ✓
+                {t.done} ✓
               </button>
             </div>
           )}
@@ -279,16 +283,15 @@ export default function CreateVoiceDock({
           </button>
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
-              Bolkar Bill Banao
+              {t.tapMicInstruction}
             </h2>
             <p className="mt-1 text-xs font-medium text-slate-500 max-w-[290px] mx-auto">
-              Tap the glowing green <strong>Speak</strong> mic below or pick a
-              scenario above to generate an instant Daylight Parchi.
+              0% LLM arithmetic · SQLite &amp; SHA-256 verified
             </p>
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-[11px] font-semibold text-slate-600">
             <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-            Deterministic integer-paise math · Zero LLM arithmetic
+            {t.tapMicInstruction}
           </div>
         </section>
       )}
@@ -297,9 +300,9 @@ export default function CreateVoiceDock({
       {!compactMode && (
         <details className="bg-white rounded-2xl border border-slate-200 p-4">
           <summary className="text-xs font-extrabold text-slate-700 cursor-pointer select-none flex items-center justify-between">
-            <span>⌨️ Noisy Site / Wispr Flow Dictation Fallback</span>
+            <span>⌨️ {t.wisprDrawerTitle}</span>
             <span className="text-[11px] font-medium text-slate-400">
-              Expand
+              +
             </span>
           </summary>
           <form onSubmit={handleManualSubmit} className="mt-3 space-y-2.5">
@@ -307,7 +310,7 @@ export default function CreateVoiceDock({
               rows={2}
               value={manualText}
               onChange={(e) => setManualText(e.target.value)}
-              placeholder="Dictate via Wispr Flow or type: e.g. 'Patil sir 4 coil Finolex wire, 2 peti Anchor switches...'"
+              placeholder={t.typeOrPastePlaceholder}
               className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600"
             />
             <button
@@ -315,9 +318,7 @@ export default function CreateVoiceDock({
               disabled={isParsing || !manualText.trim()}
               className="w-full min-h-12 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs disabled:opacity-50"
             >
-              {isParsing
-                ? "Parsing..."
-                : "Parse Transcript Deterministically"}
+              {isParsing ? t.parsing : t.createBillBtn}
             </button>
           </form>
         </details>

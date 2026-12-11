@@ -94,6 +94,7 @@ export interface BusinessProfile {
   phone?: string;
   city?: string;
   gstin?: string;
+  defaultLang?: TargetLanguage;
 }
 
 export interface BusinessProfileRecord {

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS business_profile (
   shop_name TEXT NOT NULL,
   upi_vpa TEXT NOT NULL,
   phone TEXT,
-  default_lang TEXT DEFAULT 'hi',
+  default_lang TEXT DEFAULT 'en',
   gstin TEXT,
   updated_at TEXT NOT NULL
 );
@@ -244,7 +244,7 @@ function seedDefaultBusinessProfile(db: DatabaseSync): void {
   db.prepare(
     `INSERT OR IGNORE INTO business_profile
       (id, shop_name, upi_vpa, phone, default_lang, gstin, updated_at)
-     VALUES ('default', 'Mahale Merchants', 'mahalemerchants@upi', NULL, 'hi', NULL, ?)`
+     VALUES ('default', 'Mahale Merchants', 'mahalemerchants@upi', NULL, 'en', NULL, ?)`
   ).run(now);
 }
 

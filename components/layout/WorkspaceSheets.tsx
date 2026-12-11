@@ -1,48 +1,52 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import BottomSheet from "@/components/ui/BottomSheet";
+import { ledgerRowToClientBill } from "@/lib/clientMappers";
+import {
+  DEFAULT_DEMO_VIDEO_URL,
+  toYouTubeEmbedUrl,
+} from "@/lib/env";
 import type { LedgerBillRow } from "@/lib/ledgerService";
 import { fromPaise } from "@/lib/paise";
+import {
+  loadBotMessages,
+  mergeBotMessages,
+  saveBotMessages,
+  upsertBill,
+} from "@/lib/storage";
+import type { WhatsAppMessageRecord } from "@/lib/types";
 
 interface WorkspaceSheetsProps {
-  activeSheet: "simulator" | "pilot" | "keyterms" | null;
+  activeSheet: "simulator" | "demo" | "keyterms" | null;
+  demoVideoUrl?: string;
   onClose: () => void;
   onSandboxMutated: () => void;
   onNavigateTab?: (tab: "create" | "khata" | "bot") => void;
   onNotifyToast?: (message: string) => void;
 }
 
-interface PilotMetricsResponse {
-  totalBills: number;
-  totalEvents: number;
-  medianTimeToBillMs: number;
-  speakFixRatePct: number;
-  languageBreakdown: Record<string, number>;
-}
-
 export default function WorkspaceSheets({
   activeSheet,
+  demoVideoUrl,
   onClose,
   onSandboxMutated,
   onNavigateTab,
   onNotifyToast,
 }: WorkspaceSheetsProps) {
   const [simBusy, setSimBusy] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<PilotMetricsResponse | null>(null);
   const [keyterms, setKeyterms] = useState<string[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
+  const resolvedVideoUrl =
+    demoVideoUrl ||
+    process.env.NEXT_PUBLIC_DEMO_VIDEO_URL ||
+    DEFAULT_DEMO_VIDEO_URL;
+  const embedUrl = toYouTubeEmbedUrl(resolvedVideoUrl);
+
   useEffect(() => {
-    if (activeSheet === "pilot") {
-      setLoadingData(true);
-      fetch("/api/metrics")
-        .then((r) => r.json())
-        .then((data: PilotMetricsResponse) => setMetrics(data))
-        .catch(() => {})
-        .finally(() => setLoadingData(false));
-    } else if (activeSheet === "keyterms") {
+    if (activeSheet === "keyterms") {
       setLoadingData(true);
       fetch("/api/voice")
         .then((r) => r.json())
@@ -66,9 +70,79 @@ export default function WorkspaceSheets({
       });
       const data = (await res.json().catch(() => ({}))) as {
         bill?: LedgerBillRow;
+        outboundMessage?: Record<string, unknown>;
+        inboundRecord?: WhatsAppMessageRecord;
+        outboundRecord?: WhatsAppMessageRecord;
+        receiptMessage?: Record<string, unknown>;
+        receiptRecord?: WhatsAppMessageRecord | null;
         error?: string;
       };
       if (res.ok) {
+        if (data.bill?.id) {
+          upsertBill(ledgerRowToClientBill(data.bill));
+        }
+
+        const newRecords: WhatsAppMessageRecord[] = [];
+        const nowIso = new Date().toISOString();
+        if (action === "whatsapp_voice_note" && data.bill) {
+          if (data.inboundRecord || data.outboundRecord) {
+            if (data.inboundRecord) newRecords.push(data.inboundRecord);
+            if (data.outboundRecord) newRecords.push(data.outboundRecord);
+          } else if (data.outboundMessage) {
+            newRecords.push(
+              {
+                id: `sim_in_${Date.now()}`,
+                wamid: null,
+                direction: "inbound",
+                phone: "919876543210",
+                billId: data.bill.id,
+                payload: {
+                  type: "audio",
+                  text: "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance",
+                  simulated: true,
+                },
+                deliveryStatus: "sent",
+                retryCount: 0,
+                nextRetryAt: null,
+                createdAt: nowIso,
+              },
+              {
+                id: `sim_out_${Date.now() + 1}`,
+                wamid: null,
+                direction: "outbound",
+                phone: "919876543210",
+                billId: data.bill.id,
+                payload: data.outboundMessage,
+                deliveryStatus: "sent",
+                retryCount: 0,
+                nextRetryAt: null,
+                createdAt: new Date(Date.now() + 1).toISOString(),
+              }
+            );
+          }
+        } else if (action === "upi_payment_received") {
+          if (data.receiptRecord) {
+            newRecords.push(data.receiptRecord);
+          } else if (data.receiptMessage) {
+            newRecords.push({
+              id: `sim_pay_${Date.now()}`,
+              wamid: null,
+              direction: "outbound",
+              phone: data.bill?.customerPhone || "919876543210",
+              billId: data.bill?.id || null,
+              payload: data.receiptMessage,
+              deliveryStatus: "sent",
+              retryCount: 0,
+              nextRetryAt: null,
+              createdAt: nowIso,
+            });
+          }
+        }
+
+        if (newRecords.length > 0) {
+          saveBotMessages(mergeBotMessages(loadBotMessages(), newRecords));
+        }
+
         onSandboxMutated();
         onClose();
         onNavigateTab?.("bot");
@@ -131,68 +205,42 @@ export default function WorkspaceSheets({
         </div>
       </BottomSheet>
 
-      {/* 2. Shirpur Field Pilot Telemetry Sheet */}
+      {/* 2. Hackathon Demo Video Sheet */}
       <BottomSheet
-        isOpen={activeSheet === "pilot"}
+        isOpen={activeSheet === "demo"}
         onClose={onClose}
-        title="📊 Shirpur Field Pilot Telemetry"
-        subtitle="Real-time metrics queried from embedded SQLite ledger"
+        title="🎬 Hackathon Demo Video"
+        subtitle="BoliBill — Voice-to-WhatsApp Quotes, Bills & UPI Links | Scaler × Wispr Flow Hackathon"
       >
-        {loadingData ? (
-          <p className="text-xs font-medium text-slate-500 py-4 text-center">
-            Loading telemetry...
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-[10px] font-bold text-emerald-800 block">
-                  Bills in SQLite
-                </span>
-                <span className="text-lg font-extrabold font-mono text-emerald-950 tabular-nums">
-                  {metrics?.totalBills ?? 0}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-500 block">
-                  Median Time-to-Bill
-                </span>
-                <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
-                  {metrics && metrics.medianTimeToBillMs > 0
-                    ? `${(metrics.medianTimeToBillMs / 1000).toFixed(1)}s`
-                    : "—"}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-500 block">
-                  Pilot Events Logged
-                </span>
-                <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
-                  {metrics?.totalEvents ?? 0}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-500 block">
-                  Speak Fix Rate
-                </span>
-                <span className="text-lg font-extrabold font-mono text-emerald-700 tabular-nums">
-                  {metrics?.speakFixRatePct ?? 0}%
-                </span>
-              </div>
+        <div className="space-y-3">
+          {activeSheet === "demo" && embedUrl ? (
+            <div className="w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 shadow-sm">
+              <iframe
+                src={embedUrl}
+                title="BoliBill — Voice-to-WhatsApp Quotes, Bills & UPI Links | Scaler × Wispr Flow Hackathon"
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
             </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 text-center">
+              Embedded preview unavailable for this URL. Use the button below to
+              open directly.
+            </div>
+          )}
 
-            <a
-              href="/api/metrics?format=csv"
-              className="min-h-12 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-900"
-            >
-              <Download className="h-4 w-4 text-emerald-700" />
-              Export Pilot Telemetry CSV
-            </a>
-          </div>
-        )}
+          <a
+            href={resolvedVideoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-12 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-900"
+          >
+            <ExternalLink className="h-4 w-4 text-rose-700" />
+            Watch on YouTube
+          </a>
+        </div>
       </BottomSheet>
 
       {/* 3. Top 50 Trade Keyterms Sheet */}

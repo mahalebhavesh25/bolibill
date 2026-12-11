@@ -17,6 +17,7 @@ import {
   hasKannada,
   hasTamil,
   normalizeIndianPhone,
+  resolvePdfLanguagePair,
   toPdfAscii,
 } from "./exportHelpers";
 import { parseVoiceBill } from "./voiceParser";
@@ -206,5 +207,29 @@ describe("exportHelpers PDF, UPI QR & WhatsApp integrity", () => {
       );
       expect(generatedDoc.output("arraybuffer").byteLength).toBeGreaterThan(1000);
     }
+
+    // Smart OwnerLang + CustomerLang pairing (auto-pairs with English when both match)
+    expect(resolvePdfLanguagePair("en", "en")).toEqual({
+      primaryLang: "en",
+      secondaryLang: null,
+      isDual: false,
+    });
+    expect(resolvePdfLanguagePair("mr", "mr")).toEqual({
+      primaryLang: "en",
+      secondaryLang: "mr",
+      isDual: true,
+    });
+    expect(resolvePdfLanguagePair("mr", "kn")).toEqual({
+      primaryLang: "mr",
+      secondaryLang: "kn",
+      isDual: true,
+    });
+
+    const crossScriptPdf = await downloadBillPdf(
+      { ...bill, customerLang: "kn" },
+      { ...DEFAULT_PROFILE, defaultLang: "mr" },
+      { ownerLang: "mr", customerLang: "kn", dryRun: true }
+    );
+    expect(crossScriptPdf.output("arraybuffer").byteLength).toBeGreaterThan(1000);
   });
 });

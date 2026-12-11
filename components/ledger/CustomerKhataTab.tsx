@@ -26,15 +26,16 @@ import {
   getLanguageChipLabel,
   getShortLanguageLabel,
 } from "@/lib/voiceParser";
+import { getUiStrings } from "@/lib/i18n";
 import { normalizeTargetLanguage } from "@/lib/translateBridge";
 import { speakReadback, stopSpeaking, targetLangToSpeechLocale } from "@/lib/speech";
 import { ledgerRowToClientBill } from "@/lib/clientMappers";
 import { useVoiceCapture } from "@/lib/useVoiceCapture";
 import {
   buildReminderText,
-  encodePortableBillParam,
+  buildVerifyPath,
 } from "@/lib/exportHelpers";
-import { loadBills } from "@/lib/storage";
+import { loadBills, saveReturnContext } from "@/lib/storage";
 import BottomSheet from "@/components/ui/BottomSheet";
 
 interface CustomerSummaryGroup {
@@ -51,6 +52,7 @@ interface CustomerSummaryGroup {
 
 interface CustomerKhataTabProps {
   profile: BusinessProfile;
+  ownerLang?: TargetLanguage;
   engineMode: "local-zero-key" | "gemini-cloud" | "sarvam-cloud";
   refreshKey?: number;
   onLedgerChanged?: () => void;
@@ -60,12 +62,14 @@ interface CustomerKhataTabProps {
 
 export default function CustomerKhataTab({
   profile,
+  ownerLang = "en",
   engineMode,
   refreshKey = 0,
   onLedgerChanged,
   onOpenBillInCreate,
   onNotifyToast,
 }: CustomerKhataTabProps) {
+  const t = getUiStrings(ownerLang);
   const voiceEngine: "local-zero-key" | "sarvam-cloud" =
     engineMode === "sarvam-cloud" ? "sarvam-cloud" : "local-zero-key";
   const [bills, setBills] = useState<LedgerBillRow[]>([]);
@@ -176,15 +180,17 @@ export default function CustomerKhataTab({
       return;
     }
     try {
-      const res = await fetch("/api/ledger/briefing?lang=hi-en");
+      const res = await fetch(
+        `/api/ledger/briefing?lang=${encodeURIComponent(ownerLang)}`
+      );
       if (res.ok) {
         const data = (await res.json()) as { script?: string };
         const script =
-          data.script || "Namaste! Aaj koi udhaar baaki nahi hai.";
+          data.script || "Morning summary unavailable.";
         setBriefingText(script);
         speakReadback(
           script,
-          "hi-IN",
+          targetLangToSpeechLocale(ownerLang),
           voiceEngine,
           () => setBriefingSpeaking(true),
           () => setBriefingSpeaking(false)
@@ -294,6 +300,7 @@ export default function CustomerKhataTab({
           query: q,
           customers,
           bills,
+          responseLang: ownerLang,
         }),
       });
       if (apiRes.ok) {
@@ -332,7 +339,7 @@ export default function CustomerKhataTab({
           const target = bills.find((b) => b.id === data.reminderBillId);
           if (target) {
             const resolved = normalizeTargetLanguage(
-              target.customerLang || "hi"
+              target.customerLang || ownerLang
             );
             setQueryAnswer(
               data.answer || `Reminder ready for ${target.customerName}.`
@@ -839,7 +846,9 @@ export default function CustomerKhataTab({
             <Volume2
               className={`h-4 w-4 ${briefingSpeaking ? "animate-pulse" : ""}`}
             />
-            <span>{briefingSpeaking ? "Stop Audio" : "Aaj ka Hisaab"}</span>
+            <span>
+              {briefingSpeaking ? t.stopAudioBtn : t.morningBriefingBtn}
+            </span>
           </button>
         </div>
 
@@ -873,7 +882,7 @@ export default function CustomerKhataTab({
                   setDisambiguationOptions([]);
                 }
               }}
-              placeholder='Ask AI: "रमेश जी का कितना बाकी है?" or "Who owes most?"'
+              placeholder={t.askPlaceholder}
               className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
             />
           </div>
@@ -899,7 +908,7 @@ export default function CustomerKhataTab({
             disabled={queryBusy}
             className="min-h-12 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 text-xs font-extrabold text-white disabled:opacity-50"
           >
-            {queryBusy ? "..." : "Ask"}
+            {queryBusy ? "..." : t.askBtn}
           </button>
         </form>
 
@@ -1036,13 +1045,21 @@ export default function CustomerKhataTab({
                               (b) => b.id === bill.supersededByBillId
                             );
                             const latestHref = latestRow
-                              ? `/verify/${encodeURIComponent(latestRow.id)}?d=${encodePortableBillParam(ledgerRowToClientBill(latestRow))}`
-                              : `/verify/${encodeURIComponent(bill.supersededByBillId)}`;
+                              ? buildVerifyPath(
+                                  ledgerRowToClientBill(latestRow),
+                                  { fromTab: "khata" }
+                                )
+                              : buildVerifyPath(bill.supersededByBillId, {
+                                  fromTab: "khata",
+                                });
                             return (
                               <p className="text-[11px] font-semibold text-slate-500 mt-1">
                                 Replaced by newer revision{" "}
                                 <Link
                                   href={latestHref}
+                                  onClick={() =>
+                                    saveReturnContext({ tab: "khata" })
+                                  }
                                   className="text-blue-700 hover:underline font-bold"
                                 >
                                   View latest →
@@ -1066,7 +1083,13 @@ export default function CustomerKhataTab({
                               </button>
                             )}
                             <Link
-                              href={`/verify/${encodeURIComponent(bill.id)}?d=${encodePortableBillParam(ledgerRowToClientBill(bill))}`}
+                              href={buildVerifyPath(
+                                ledgerRowToClientBill(bill),
+                                { fromTab: "khata" }
+                              )}
+                              onClick={() =>
+                                saveReturnContext({ tab: "khata" })
+                              }
                               className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-700 hover:underline"
                             >
                               Sign-Off <ExternalLink className="h-3 w-3" />
@@ -1131,9 +1154,9 @@ export default function CustomerKhataTab({
                             );
                           }}
                           disabled={isClosed}
-                          className="min-h-12 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-extrabold disabled:opacity-45 transition"
+                          className="min-h-12 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-extrabold disabled:opacity-45 transition truncate"
                         >
-                          + Payment
+                          {t.paymentBtn}
                         </button>
 
                         <button
@@ -1144,9 +1167,9 @@ export default function CustomerKhataTab({
                             setScopeResult(null);
                           }}
                           disabled={isSuperseded || isVoided || isIntegrityFailed}
-                          className="min-h-12 px-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-extrabold disabled:opacity-45 transition"
+                          className="min-h-12 px-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-extrabold disabled:opacity-45 transition truncate"
                         >
-                          Add Scope v{bill.version + 1}
+                          {t.addScopeV2Btn} (v{bill.version + 1})
                         </button>
 
                         <button
@@ -1323,7 +1346,11 @@ export default function CustomerKhataTab({
               </div>
 
               <Link
-                href={`/verify/${encodeURIComponent(scopeResult.bill.id)}`}
+                href={buildVerifyPath(
+                  ledgerRowToClientBill(scopeResult.bill),
+                  { fromTab: "khata" }
+                )}
+                onClick={() => saveReturnContext({ tab: "khata" })}
                 className="min-h-12 w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-sm font-extrabold text-white shadow"
               >
                 <CheckCircle2 className="h-4 w-4" />

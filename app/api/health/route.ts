@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { getConfiguredApiKey } from "@/lib/env";
+import { getConfiguredApiKey, getDemoVideoUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,7 @@ export async function GET() {
       voiceEngine,
       parseEngine,
       label,
+      demoVideoUrl: getDemoVideoUrl(),
     },
     { status: 200 }
   );

@@ -2,11 +2,15 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import type { BusinessProfile } from "@/lib/types";
+import { getUiStrings, OWNER_LANGUAGE_OPTIONS } from "@/lib/i18n";
+import type { SpeechLocale } from "@/lib/speech";
+import type { BusinessProfile, TargetLanguage } from "@/lib/types";
 import ReadbackBar from "@/components/bill/ReadbackBar";
 
 interface AppHeaderProps {
   profile: BusinessProfile;
+  ownerLang: TargetLanguage;
+  onChangeOwnerLang: (lang: TargetLanguage) => void;
   engineMode:
     | "local-zero-key"
     | "gemini-cloud"
@@ -16,7 +20,7 @@ interface AppHeaderProps {
   verifyBillId?: string | null;
   verifyHref?: string | null;
   readbackText: string;
-  readbackLanguage: "hi-IN" | "en-IN";
+  readbackLanguage: SpeechLocale;
   isMuted: boolean;
   isSpeaking: boolean;
   onReplayReadback: () => void;
@@ -24,11 +28,14 @@ interface AppHeaderProps {
   onConfirmCommand: () => void;
   onUndoCommand: () => void;
   onVoiceFixCommand: (spoken: string) => void;
-  onOpenSheet: (sheet: "simulator" | "pilot" | "keyterms" | "profile") => void;
+  onOpenSheet: (sheet: "simulator" | "demo" | "keyterms" | "profile") => void;
+  onSaveVerifyReturnContext?: () => void;
 }
 
 export default function AppHeader({
   profile,
+  ownerLang,
+  onChangeOwnerLang,
   engineMode,
   voiceEngine,
   verifyBillId,
@@ -43,7 +50,9 @@ export default function AppHeader({
   onUndoCommand,
   onVoiceFixCommand,
   onOpenSheet,
+  onSaveVerifyReturnContext,
 }: AppHeaderProps) {
+  const t = getUiStrings(ownerLang);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -76,7 +85,7 @@ export default function AppHeader({
                   : "bg-amber-50 text-amber-800 border-amber-200"
               }`}
             >
-              {isCloud ? "● Cloud Live" : "● Local Docker"}
+              {isCloud ? `● ${t.cloudLive}` : `● ${t.localDocker}`}
             </span>
           </div>
           <p className="text-[11px] text-slate-500 font-mono truncate">
@@ -84,92 +93,125 @@ export default function AppHeader({
           </p>
         </div>
 
-        {/* Overflow Menu Trigger */}
-        <div className="relative shrink-0" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Workspace Tools"
-            aria-expanded={menuOpen}
-            className="w-12 h-12 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-extrabold text-lg transition"
+        {/* 1-Tap Owner App Language Switcher + Overflow Menu Trigger */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            role="group"
+            aria-label={t.appLanguageLabel}
+            className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5"
           >
-            ⋮
-          </button>
-
-          {menuOpen && (
-            <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSheet("simulator");
-                }}
-                className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900"
-              >
-                <span>⚡ AB0 Sandbox Simulator</span>
-                <span className="text-[10px] font-mono text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
-                  Demo
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSheet("pilot");
-                }}
-                className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
-              >
-                <span>📊 Shirpur Pilot Telemetry</span>
-                <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  SQLite
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSheet("keyterms");
-                }}
-                className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
-              >
-                <span>🎯 Top 50 Trade Keyterms</span>
-                <span className="text-[10px] font-mono text-slate-500">
-                  Saaras v4
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSheet("profile");
-                }}
-                className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
-              >
-                <span>🏢 Business Profile</span>
-                <span className="text-[10px] font-mono text-slate-500">
-                  Edit
-                </span>
-              </button>
-
-              {verifyBillId && (
-                <Link
-                  href={verifyHref || `/verify/${encodeURIComponent(verifyBillId)}`}
-                  onClick={() => setMenuOpen(false)}
-                  className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-blue-800 border-t border-slate-100"
+            {OWNER_LANGUAGE_OPTIONS.map((opt) => {
+              const active = ownerLang === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => onChangeOwnerLang(opt.code)}
+                  title={`${opt.english} (${opt.native})`}
+                  aria-label={`${opt.english} (${opt.native})`}
+                  aria-pressed={active}
+                  className={`min-h-8 px-1.5 rounded-lg text-[10px] font-extrabold transition ${
+                    active
+                      ? "bg-emerald-700 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
                 >
-                  <span>🔐 Open Buyer /verify Page</span>
-                  <span>→</span>
-                </Link>
-              )}
-            </div>
-          )}
+                  {opt.short}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative shrink-0" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Workspace Tools"
+              aria-expanded={menuOpen}
+              className="w-11 h-11 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-extrabold text-lg transition"
+            >
+              ⋮
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSheet("simulator");
+                  }}
+                  className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900"
+                >
+                  <span>⚡ {t.menuSimulator}</span>
+                  <span className="text-[10px] font-mono text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                    Demo
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSheet("demo");
+                  }}
+                  className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
+                >
+                  <span>🎬 {t.menuDemoVideo}</span>
+                  <span className="text-[10px] font-mono text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">
+                    YouTube
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSheet("keyterms");
+                  }}
+                  className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
+                >
+                  <span>🎯 {t.menuTradeKeyterms}</span>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    Saaras v4
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSheet("profile");
+                  }}
+                  className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-slate-900 border-t border-slate-100"
+                >
+                  <span>🏢 {t.menuBusinessProfile}</span>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    Edit
+                  </span>
+                </button>
+
+                {verifyBillId && (
+                  <Link
+                    href={verifyHref || `/verify/${encodeURIComponent(verifyBillId)}`}
+                    onClick={() => {
+                      onSaveVerifyReturnContext?.();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-blue-800 border-t border-slate-100"
+                  >
+                    <span>🔐 {t.menuOpenVerify}</span>
+                    <span>→</span>
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       <ReadbackBar
+        ownerLang={ownerLang}
         readbackText={readbackText}
         language={readbackLanguage}
         voiceEngine={voiceEngine}

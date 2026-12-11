@@ -54,6 +54,7 @@ interface ParseRequestBody {
   existingBill?: Bill;
   customerLang?: TargetLanguage | string;
   spokenLang?: TargetLanguage | string;
+  ownerLang?: TargetLanguage | string;
 }
 
 const SYSTEM_PROMPT = `You are a structured voice-billing extractor for Indian micro-contractors and local suppliers (painters, electricians, plumbers, hardware dealers).
@@ -262,7 +263,8 @@ async function enrichParseResult(
   result: ParseResult,
   transcript: string,
   requestedCustomerLang?: string,
-  spokenLangHint?: string
+  spokenLangHint?: string,
+  ownerLangHint?: string
 ): Promise<ParseResult> {
   let enrichedItems = result.bill.items;
   try {
@@ -271,10 +273,11 @@ async function enrichParseResult(
     // Graceful skip if SQLite isn't writable
   }
 
-  // Upgrade 2 Smart Default Precedence:
-  // 1) Existing customer's saved preferred_lang (when explicitly overridden before)
-  // 2) Detected language of what the owner just spoke
-  // 3) Fallback "hi" (Hinglish)
+  // Symmetric Default Precedence:
+  // 1) Explicit manual customerLang override
+  // 2) Existing customer's saved preferred_lang (when explicitly overridden before)
+  // 3) Spoken language hint / detected transcript language
+  // 4) Owner's configured profile language (fallback "hi" only when unset)
   const detectedLang: TargetLanguage = spokenLangHint
     ? normalizeTargetLanguage(spokenLangHint)
     : detectTranscriptLanguage(transcript);
@@ -289,7 +292,10 @@ async function enrichParseResult(
     // ignore SQLite lookup failure
   }
 
-  let resolvedLang: TargetLanguage = "hi";
+  const normalizedOwnerLang = ownerLangHint
+    ? normalizeTargetLanguage(ownerLangHint)
+    : null;
+  let resolvedLang: TargetLanguage = normalizedOwnerLang || "hi";
   let langSource: LangResolutionSource = "default";
 
   if (requestedCustomerLang) {
@@ -335,7 +341,7 @@ async function enrichParseResult(
   return {
     ...result,
     bill: recalculated,
-    readbackText: buildReadbackText(recalculated),
+    readbackText: buildReadbackText(recalculated, normalizedOwnerLang || undefined),
   };
 }
 
@@ -373,6 +379,7 @@ export async function POST(req: NextRequest) {
   const existingBill = body.existingBill;
   const customerLang = body.customerLang ? String(body.customerLang) : undefined;
   const spokenLang = body.spokenLang ? String(body.spokenLang) : undefined;
+  const ownerLang = body.ownerLang ? String(body.ownerLang) : undefined;
 
   if (!transcript) {
     return NextResponse.json(
@@ -456,7 +463,8 @@ export async function POST(req: NextRequest) {
           rawResult,
           transcript,
           customerLang,
-          spokenLang
+          spokenLang,
+          ownerLang
         );
         return NextResponse.json(
           {
@@ -484,7 +492,8 @@ export async function POST(req: NextRequest) {
     rawFallback,
     transcript,
     customerLang,
-    spokenLang
+    spokenLang,
+    ownerLang
   );
   return NextResponse.json(
     {

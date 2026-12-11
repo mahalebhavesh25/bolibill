@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Check } from "lucide-react";
-import type { BusinessProfile } from "@/lib/types";
+import { getUiStrings, OWNER_LANGUAGE_OPTIONS } from "@/lib/i18n";
+import type { BusinessProfile, TargetLanguage } from "@/lib/types";
 import BottomSheet from "@/components/ui/BottomSheet";
 
 interface BusinessProfileModalProps {
@@ -19,6 +20,7 @@ export default function BusinessProfileModal({
   onSave,
 }: BusinessProfileModalProps) {
   const [form, setForm] = useState<BusinessProfile>(profile);
+  const t = getUiStrings(form.defaultLang || profile.defaultLang || "en");
 
   useEffect(() => {
     setForm(profile);
@@ -32,6 +34,7 @@ export default function BusinessProfileModal({
       phone: form.phone?.trim() || "",
       city: form.city?.trim() || "",
       gstin: form.gstin?.trim().toUpperCase() || "",
+      defaultLang: form.defaultLang || "en",
     });
     onClose();
   };
@@ -40,13 +43,13 @@ export default function BusinessProfileModal({
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="🏢 Business Profile"
-      subtitle="Printed on PDF bills & UPI QR code"
+      title={`🏢 ${t.profileTitle}`}
+      subtitle={t.profileSubtitle}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">
-            Shop / Contractor Name
+            {t.shopNameLabel}
           </label>
           <input
             type="text"
@@ -62,7 +65,29 @@ export default function BusinessProfileModal({
 
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">
-            UPI ID (for QR &amp; Payment Link)
+            {t.ownerLangFieldLabel}
+          </label>
+          <select
+            value={form.defaultLang || "en"}
+            onChange={(e) =>
+              setForm((prev) => ({
+                ...prev,
+                defaultLang: e.target.value as TargetLanguage,
+              }))
+            }
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+          >
+            {OWNER_LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.native} ({opt.english})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            {t.upiIdLabel}
           </label>
           <input
             type="text"
@@ -79,7 +104,7 @@ export default function BusinessProfileModal({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Phone
+              {t.phoneLabel}
             </label>
             <input
               type="text"
@@ -93,7 +118,7 @@ export default function BusinessProfileModal({
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              City
+              {t.cityLabel}
             </label>
             <input
               type="text"
@@ -109,7 +134,7 @@ export default function BusinessProfileModal({
 
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">
-            GSTIN (Optional)
+            {t.gstinLabel}
           </label>
           <input
             type="text"
@@ -132,14 +157,14 @@ export default function BusinessProfileModal({
             onClick={onClose}
             className="min-h-12 flex-1 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            Cancel
+            {t.cancel}
           </button>
           <button
             type="submit"
             className="min-h-12 flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-extrabold text-white shadow-sm"
           >
             <Check className="h-4 w-4" />
-            Save Profile
+            {t.saveProfileBtn}
           </button>
         </div>
       </form>

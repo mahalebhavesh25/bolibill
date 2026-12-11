@@ -1,17 +1,42 @@
 "use client";
 
-import type { Bill, BusinessProfile } from "./types";
+import type {
+  Bill,
+  BusinessProfile,
+  TargetLanguage,
+  WhatsAppMessageRecord,
+} from "./types";
 import { parseVoiceBill } from "./voiceParser";
 
 const BILLS_KEY = "bolibill_bills_v1";
 const PROFILE_KEY = "bolibill_profile_v1";
+const BOT_MESSAGES_KEY = "bolibill_bot_messages_v1";
+const RETURN_CTX_KEY = "bolibill_return_ctx_v1";
+
+export type ContractorTab = "create" | "khata" | "bot";
+
+export interface ReturnNavContext {
+  tab: ContractorTab;
+  billId?: string | null;
+  phase?: 1 | 2;
+}
 
 export const DEFAULT_PROFILE: BusinessProfile = {
   businessName: "Mahale Merchants",
   upiId: "mahalemerchants@upi",
   phone: "+91 98200 12345",
   city: "Pune",
+  defaultLang: "en",
 };
+
+function normalizeProfileLang(raw?: string | null): TargetLanguage {
+  const clean = String(raw || "en").trim().toLowerCase();
+  if (clean.startsWith("hi")) return "hi";
+  if (clean.startsWith("mr")) return "mr";
+  if (clean.startsWith("kn")) return "kn";
+  if (clean.startsWith("ta")) return "ta";
+  return "en";
+}
 
 export function loadProfile(): BusinessProfile {
   if (typeof window === "undefined") return DEFAULT_PROFILE;
@@ -38,6 +63,8 @@ export function loadProfile(): BusinessProfile {
       upiId,
       phone: parsed.phone?.trim() || DEFAULT_PROFILE.phone,
       city: parsed.city?.trim() || DEFAULT_PROFILE.city,
+      gstin: parsed.gstin?.trim() || "",
+      defaultLang: normalizeProfileLang(parsed.defaultLang),
     };
 
     if (migrated) {
@@ -106,4 +133,104 @@ export function upsertBill(bill: Bill): Bill[] {
       : [bill, ...bills];
   saveBills(next);
   return next;
+}
+
+function getBotMessageDedupeKey(msg: WhatsAppMessageRecord): string {
+  if (msg.wamid) return `wamid:${msg.wamid}`;
+  const pType = typeof msg.payload?.type === "string" ? msg.payload.type : "";
+  const pRef =
+    typeof msg.payload?.reference === "string" ? msg.payload.reference : "";
+  const pAction =
+    typeof msg.payload?.action === "string" ? msg.payload.action : "";
+  if (msg.billId && pType) {
+    return `${msg.direction}:${msg.billId}:${pType}:${pRef || pAction}`;
+  }
+  return `id:${msg.id}`;
+}
+
+export function mergeBotMessages(
+  existing: WhatsAppMessageRecord[],
+  incoming: WhatsAppMessageRecord[]
+): WhatsAppMessageRecord[] {
+  const byKey = new Map<string, WhatsAppMessageRecord>();
+  for (const msg of [...existing, ...incoming]) {
+    if (!msg || !msg.id) continue;
+    const key = getBotMessageDedupeKey(msg);
+    const prev = byKey.get(key);
+    // Prefer persistent server record IDs (wa_...) over temporary client sim_... stubs
+    if (!prev || (prev.id.startsWith("sim_") && !msg.id.startsWith("sim_"))) {
+      byKey.set(key, msg);
+    }
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-60);
+}
+
+export function loadBotMessages(): WhatsAppMessageRecord[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(BOT_MESSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as WhatsAppMessageRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBotMessages(messages: WhatsAppMessageRecord[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      BOT_MESSAGES_KEY,
+      JSON.stringify(messages.slice(-60))
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function normalizeContractorTab(
+  raw?: string | null
+): ContractorTab | null {
+  if (raw === "create" || raw === "khata" || raw === "bot") return raw;
+  return null;
+}
+
+export function saveReturnContext(ctx: ReturnNavContext): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(RETURN_CTX_KEY, JSON.stringify(ctx));
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+export function loadReturnContext(): ReturnNavContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(RETURN_CTX_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ReturnNavContext>;
+    const tab = normalizeContractorTab(parsed.tab);
+    if (!tab) return null;
+    return {
+      tab,
+      billId: typeof parsed.billId === "string" ? parsed.billId : null,
+      phase: parsed.phase === 2 ? 2 : 1,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildContractorReturnHref(ctx?: ReturnNavContext | null): string {
+  if (!ctx) return "/";
+  const params = new URLSearchParams();
+  params.set("tab", ctx.tab);
+  if (ctx.tab === "create" && ctx.billId) {
+    params.set("billId", ctx.billId);
+  }
+  return `/?${params.toString()}`;
 }

@@ -1,108 +1,220 @@
-# BoliBill — Architecture Reference
+# BoliBill — System Architecture (Round 3 Hardened)
 
-Visual system reference grounded in the BoliBill codebase ([app/page.tsx](../app/page.tsx), [components/VoiceRecorder.tsx](../components/VoiceRecorder.tsx), [lib/voiceParser.ts](../lib/voiceParser.ts), and [docker-compose.yml](../docker-compose.yml)).
+> Closed-loop multilingual voice-to-bill, buyer verification, Khata ledger, and WhatsApp/UPI reconciliation platform for Indian contractors and shopkeepers.
+> Zero-Key Docker Boot (`node:sqlite` + deterministic TypeScript integer-paise core) with optional Cloud AI acceleration (`Sarvam AI` + `Gemini Flash-Lite`).
+
+See also: [Complete UML & User Interaction Diagrams](UML.md)
 
 ---
 
-## 1. High-Level System & Deployment Map
+## 1. End-to-End Runtime Topology & Dual-Mode Engine
 
 ```mermaid
 flowchart TB
-  subgraph Local["Local Zero-Key Docker (docker compose up)"]
-    direction LR
-    L_UI["Browser Mic & UI (Web Speech API)"]
-    L_Parse["lib/voiceParser.ts (Deterministic Math)"]
-    L_Out["Mahale Merchants: localStorage + jsPDF UPI QR + wa.me/91"]
-    L_UI --> L_Parse --> L_Out
+  subgraph Client["Client App (Next.js App Router — Daylight Parchi Mobile Shell)"]
+    Shell["Main App Shell\n(app/page.tsx — Create, Khata & Dues, WhatsApp Bot)"]
+    Verify["Public Buyer Portal\n(app/verify/[billId]/page.tsx)"]
+    VoiceHook["Unified Voice Capture Hook\n(lib/useVoiceCapture.ts — MediaRecorder + AudioContext RMS / Web Speech)"]
+    PDF["Bilingual PDF & Share Core\n(lib/exportHelpers.ts — High-DPI Canvas Indic Shaping + jsPDF + UPI QR)"]
+    LocalCache["Browser localStorage\n(Offline Drafts, Profile, Portable ?d= Snapshot Continuity)"]
   end
 
-  subgraph Cloud["Cloud / Hosted Mode (bolibill.vercel.app)"]
-    direction LR
-    C_UI["Same React UI (app/page.tsx)"]
-    C_Voice["/api/voice (Optional SARVAM_API_KEY STT/TTS)"]
-    C_Parse["/api/parse (Gemini Flash-Lite or Local Fallback)"]
-    C_Math["Deterministic TS Math (recalculateBill)"]
-    C_Health["/api/health (Engine Mode Badge)"]
-    C_UI --> C_Voice --> C_Parse --> C_Math
-    C_UI --> C_Health
+  subgraph Server["Next.js Route Handlers (app/api/*)"]
+    VoiceAPI["POST /api/voice\n(Saaras v4 + Keyterms / Bulbul TTS)"]
+    ParseAPI["POST /api/parse\n(Gemini NLU -> Local Fallback)"]
+    TranslateAPI["POST /api/translate\n(5-Lang Bridge, Digits Locked)"]
+    BillsAPI["/api/bills/* & /sync\n(Create, v2 Supersede, Approve, Dispute, Payment)"]
+    LedgerAPI["/api/ledger/briefing & /query\n(Morning Audio & AI Khata Search)"]
+    NudgesAPI["POST /api/nudges/dispatch\n(5-Lang Cooldown Nudges)"]
+    HooksAPI["Webhooks & Sandbox\n(/whatsapp/webhook, /payments/webhook, /sandbox/simulate)"]
+    OpsAPI["Ops & Telemetry\n(/health, /metrics, /profile)"]
   end
+
+  subgraph Core["Deterministic Server Core (lib/* — 0% LLM Arithmetic)"]
+    Integrity["lib/integrity.ts & lib/paise.ts\n(Integer Paise Math + SHA-256 Seal + Timing-Safe HMAC)"]
+    Parser["lib/voiceParser.ts\n(Indic Transliteration, Numerals, Self-Correction, Ledger Intents)"]
+    LedgerSvc["lib/ledgerService.ts\n(BEGIN IMMEDIATE Tx, Overpayment Guard, Outbox & Snapshots)"]
+    RateVocab["lib/rateMemory.ts & lib/tradeVocabulary.ts\n(Fuzzy Rate Recall + Top-50 Trade Keyterms)"]
+    Bridge["lib/translateBridge.ts\n(EN / HI / MR / KN / TA Glossary & Labels)"]
+    WebhookSvc["lib/webhookHandlers.ts\n(Idempotent Bot & UPI Reconciliation)"]
+  end
+
+  subgraph Data["Persistence & Bundled Assets"]
+    SQLite[("Embedded SQLite (node:sqlite)\n/app/data/bolibill.db or /tmp/bolibill.db")]
+    Fonts["Bundled Indic TTF Fonts\npublic/fonts/NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf"]
+  end
+
+  subgraph Cloud["Optional Cloud Services (Unset -> HTTP 200 local-zero-key)"]
+    Sarvam["Sarvam AI\n(Saaras v4 codemix STT + Bulbul v4-flash TTS)"]
+    Gemini["Gemini Flash-Lite\n(3.5 -> 3.1 JSON Extraction, NLU & Translation)"]
+    MetaUPI["WhatsApp Cloud API & UPI Gateway"]
+  end
+
+  Shell --> VoiceHook
+  Shell --> PDF
+  Shell <--> LocalCache
+  Verify <--> LocalCache
+  PDF --> Fonts
+
+  VoiceHook --> VoiceAPI
+  Shell --> ParseAPI
+  Shell --> TranslateAPI
+  Shell --> BillsAPI
+  Shell --> LedgerAPI
+  Shell --> NudgesAPI
+  Shell --> HooksAPI
+  Shell --> OpsAPI
+  Verify --> BillsAPI
+  Verify --> HooksAPI
+
+  VoiceAPI --> RateVocab
+  ParseAPI --> Parser
+  ParseAPI --> Bridge
+  TranslateAPI --> Bridge
+  BillsAPI --> LedgerSvc
+  LedgerAPI --> LedgerSvc
+  LedgerAPI --> Parser
+  NudgesAPI --> LedgerSvc
+  HooksAPI --> WebhookSvc
+
+  LedgerSvc --> Integrity
+  LedgerSvc --> RateVocab
+  WebhookSvc --> LedgerSvc
+  WebhookSvc --> Parser
+  LedgerSvc <--> SQLite
+  RateVocab <--> SQLite
+
+  VoiceAPI -. "If SARVAM_API_KEY set" .-> Sarvam
+  ParseAPI -. "If GEMINI_API_KEY set" .-> Gemini
+  LedgerAPI -. "If GEMINI_API_KEY set" .-> Gemini
+  TranslateAPI -. "If Cloud key set" .-> Gemini
+  HooksAPI -. "If Meta/Payment secrets set" .-> MetaUPI
 ```
 
 ---
 
-## 2. End-to-End Voice & `Speak Fix` Sequence
+## 2. Voice Capture, Multilingual NLU & Bilingual Output Pipeline
+
+1. **Unified Capture (`lib/useVoiceCapture.ts`):**
+   - Driven strictly by `/api/health`'s `voiceEngine` (`"sarvam-cloud"` vs `"local-zero-key"`).
+   - Opens a single `getUserMedia({ audio })` stream shared between a 5-bar `AudioContext` RMS equalizer and `MediaRecorder` (`250ms` chunked blobs choosing `audio/webm;codecs=opus` -> `audio/webm` -> `audio/mp4` [`.m4a`] -> `audio/aac` -> `audio/ogg`) so Android/iOS Chrome and desktop browsers avoid dual-stream hardware locks.
+   - Falls back automatically to Web `SpeechRecognition` (with `detectTranscriptLanguage()`) or the collapsible Wispr Flow / Text Dictation drawer when zero-key or mic-restricted.
+   - Shared across Create Hero Mic (`app/page.tsx`), `Speak Fix` (`components/bill/VerificationCard.tsx`), hands-free confirmation (`"Haan"` / `"Undo"` in `components/bill/ReadbackBar.tsx`), and Khata voice search (`components/ledger/CustomerKhataTab.tsx`).
+2. **Domain-Biased STT & Hybrid Extraction (`app/api/voice/route.ts`, `app/api/parse/route.ts`):**
+   - When `SARVAM_API_KEY` is present, `/api/voice` pulls the contractor's top-50 materials via `getTopTradeKeyterms(50)` (`lib/tradeVocabulary.ts`) and calls Sarvam `saaras:v4` (`mode: "codemix"`, `language_code: "unknown"` in `auto` mode), falling back cleanly to `saarika:v2.5` or local Web Speech diagnostics.
+   - `/api/parse` calls Gemini (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`) strictly for structured item/customer JSON extraction—never pricing math—or executes `parseVoiceBill()` / `applyVoiceFix()` in `lib/voiceParser.ts` locally.
+   - All subtotals, 18% GST, advance percentages, running balances, and SHA-256 digests are computed strictly in TypeScript integer-paise arithmetic (`lib/paise.ts`, `lib/integrity.ts`).
+3. **AI Khata Search & Indic Phonetic Matching (`app/api/ledger/query/route.ts`, `lib/voiceParser.ts`):**
+   - Interprets natural-language Hinglish, Hindi/Marathi Devanagari, Kannada, Tamil, and English Khata queries (`customer_balance`, `daily_sale`, `pending_summary`, `top_debtors`, `send_reminder`, `record_payment`).
+   - Uses Gemini NLU classification when `GEMINI_API_KEY` is configured and falls back deterministically to `detectLedgerIntent()`, `transliterateIndicToLatin()`, and consonant-skeleton matching inside `disambiguateCustomerMatches()`. Server math sums SQLite `ledgerService.ts` rows only.
+4. **5-Language Bilingual PDF & High-DPI Indic Shaping (`lib/exportHelpers.ts`, `lib/translateBridge.ts`):**
+   - Customer language auto-resolves via `customers.preferred_lang` (when `lang_overridden = 1`) -> spoken `detectedLang` -> `"hi"`, keeping all numeric quantities and Rupee digits locked during translation (`translateBillContent()`).
+   - `getBilingualBillLabels(lang)` supplies localized headings, financial labels, totals, seal captions, and 7-day estimate validity copy for `en`, `hi`, `mr`, `kn`, and `ta`.
+   - In the browser, `ensureBrowserFontLoaded()` loads `public/fonts/NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf` and `renderShapedIndicPng()` rasterizes Indic strings through an offscreen ~305 DPI `<canvas>` so browser HarfBuzz/CoreText shapes conjuncts and matras accurately before embedding crisp PNG slices into `jsPDF` (with Node font/ASCII fallback for tests).
+
+---
+
+## 3. Closed-Loop Ledger, Security & Vercel Continuity Flow
 
 ```mermaid
 sequenceDiagram
-  participant U as Contractor
-  participant UI as VoiceRecorder / VerificationCard
-  participant Speech as Web Speech / SpeechSynthesis
-  participant API as /api/parse (Gemini + Local)
-  participant Math as lib/voiceParser.ts
-  participant Out as jsPDF QR + Clean WhatsApp
+  actor C as Contractor
+  actor B as Buyer
+  participant App as Contractor UI & Khata
+  participant API as Next.js API Layer
+  participant DB as SQLite (bolibill.db)
+  participant Verify as Buyer Portal (/verify/[billId])
 
-  U->>UI: Tap Mic and speak Hinglish, Hindi, or Marathi
-  UI->>Speech: Capture transcript or /api/voice Sarvam STT
-  Speech-->>UI: Return transcript on recognition end
-  UI->>API: POST /api/parse (mode create)
-  API->>Math: Extract items and compute deterministic totals
-  Math-->>UI: Return Bill + 5-sec readbackText
-  UI->>Speech: Auto-play 5-second TTS readback
-  U->>UI: Tap Speak Fix (continuous, 3.5s silence or Tap Stop)
-  UI->>API: POST /api/parse (mode fix, existingBill)
-  API->>Math: Overwrite target field and recalculate totals
-  Math-->>UI: Updated Bill + Heard/Changed notice
-  U->>Out: Download PDF (UPI QR + 7-day note) or wa.me/91 share
+  C->>App: Confirm Bill (Step 1 -> Step 2)
+  App->>API: POST /api/bills (with parentBillId if Scope v2)
+  API->>API: Reject if any rateSource == "tbd" (HTTP 409 RATE_TBD_UNRESOLVED)
+  API->>DB: BEGIN IMMEDIATE -> compute SHA-256 seal, supersede parent if v2 (carry paid_paise), update rate_memory, log pilot_events -> COMMIT
+  API-->>App: Sealed Bill + shortSeal + portable ?d= snapshot token
+
+  C->>B: Share /verify/[billId]?d=<snapshot> link
+  B->>Verify: Open Public Digital Parchi
+  Verify->>API: GET /api/bills/[id]
+  alt SQLite Container Cold/Empty (e.g., Serverless Ephemeral /tmp)
+    Verify->>API: Hydrate via billSnapshot / ?d= -> ensureBillSnapshotInLedger() verifies SHA-256
+  end
+  API-->>Verify: Bill + v1->v2 RevisionDiff + UPI QR (or 409 INTEGRITY_FAILED / SUPERSEDED redirect)
+
+  alt Buyer Approves or Disputes
+    B->>Verify: Approve Scope / Flag Scope Issue
+    Verify->>API: POST /api/bills/[id]/approve or /dispute
+    API->>DB: Validate seal & state -> SCOPE_APPROVED or DISPUTED
+  end
+
+  B->>API: UPI Payment Webhook or AB0 Sandbox (upi_payment_received)
+  API->>API: verifyHmacSha256() when secret configured (else local-zero-key)
+  API->>DB: BEGIN IMMEDIATE -> deduplicate payments.reference, guard overpayment (409), flip PARTIAL/PAID, enqueue PAID_RECEIPT in whatsapp_messages -> COMMIT
 ```
+
+### Storage & Continuity Strategy
+- **Zero-Key Docker (`docker-compose.yml`):** Persists SQLite across restarts using named volume `bolibill_data:/app/data` (`BOLIBILL_DB_PATH=/app/data/bolibill.db`) via Node's built-in `node:sqlite`.
+- **Read-Only / Serverless Fallback (`lib/db.ts`):** Automatically falls back to `/tmp/bolibill.db` if `/app/data` is non-writable (e.g., Vercel).
+- **Stateless Continuity Layer (`lib/exportHelpers.ts`, `lib/ledgerService.ts`):** Portable compressed `?d=` query payloads and client `billSnapshot` hydration allow buyer verification, approval, dispute, payment, nudge, and sandbox routes to re-seed ephemeral serverless instances only after `verifyBillIntegrity()` validates the SHA-256 seal (`INTEGRITY_FAILED` rejected with HTTP `409`), alongside idempotent `localStorage` -> `POST /api/bills/sync` startup reconciliation.
 
 ---
 
-## 3. Codebase File Map
+## 4. Repository File Map
 
 ```mermaid
 flowchart LR
-  subgraph AppDir["app/"]
-    AppShell["page.tsx, layout.tsx, globals.css - 2-tab mobile UI shell"]
-    ApiHealth["api/health/route.ts - Independent voice and parse status"]
-    ApiParse["api/parse/route.ts - Gemini Flash-Lite with local fallback"]
-    ApiVoice["api/voice/route.ts - Sarvam STT and TTS proxy"]
+  subgraph Pages["Pages & Layout (app/)"]
+    PageMain["app/page.tsx (3-Tab Daylight Parchi App)"]
+    PageVerify["app/verify/[billId]/page.tsx (Buyer Portal)"]
+    LayoutCSS["app/layout.tsx & app/globals.css"]
   end
 
-  subgraph CompDir["components/"]
-    CompRec["VoiceRecorder.tsx - Mic visualizer and 3 demos"]
-    CompVer["VerificationCard.tsx - Continuous Speak Fix, 10-digit WA"]
-    CompPend["PendingBillsTab.tsx - Udhaar list, Scope-Lock, reminders"]
-    CompProf["BusinessProfileModal.tsx - Mahale Merchants profile modal"]
+  subgraph UI["Active UI Components (components/)"]
+    BillUI["components/bill/\nCreateVoiceDock, VerificationCard, LineItemRow, ReadbackBar"]
+    LedgerBotUI["components/ledger/CustomerKhataTab.tsx\ncomponents/bot/WhatsAppBotTab.tsx"]
+    ChromeUI["components/layout/\nAppHeader, BottomNav, DesktopPerspectiveBar, WorkspaceSheets"]
+    SharedUI["components/ui/{BottomSheet,Toast}.tsx\ncomponents/BusinessProfileModal.tsx"]
   end
 
-  subgraph LibDir["lib/"]
-    LibParser["voiceParser.ts & types.ts - Indian numbers, TS math"]
-    LibState["storage.ts, speech.ts, env.ts - localStorage, TTS, runtime keys"]
-    LibExport["exportHelpers.ts - ASCII jsPDF, UPI QR, clean WA"]
+  subgraph API["API Route Handlers (app/api/)"]
+    BillsRoutes["bills/route.ts, bills/sync/route.ts\nbills/[id]/{route,approve,dispute,payment}.ts"]
+    VoiceRoutes["voice/route.ts, parse/route.ts, translate/route.ts"]
+    LedgerRoutes["ledger/{briefing,query}/route.ts\nnudges/dispatch/route.ts"]
+    HookRoutes["whatsapp/{webhook,messages}/route.ts\npayments/webhook/route.ts, sandbox/simulate/route.ts"]
+    OpsRoutes["health/route.ts, metrics/route.ts, profile/route.ts"]
   end
 
-  subgraph RootDir["Root Config"]
-    RootCfg["Dockerfile, docker-compose.yml, .env.example, next.config.ts - Zero-key Linux container build"]
+  subgraph Lib["Core Modules (lib/)"]
+    VoiceLib["useVoiceCapture.ts, voiceParser.ts\nspeech.ts, sarvamTts.ts, tradeVocabulary.ts"]
+    MathLedgerLib["paise.ts, integrity.ts, db.ts\nledgerService.ts, rateMemory.ts, clientMappers.ts"]
+    BridgeHookLib["translateBridge.ts, webhookHandlers.ts\nexportHelpers.ts, storage.ts, env.ts, types.ts"]
   end
 
-  AppShell --> CompRec
-  AppShell --> CompVer
-  AppShell --> CompPend
-  AppShell --> CompProf
-  CompRec --> ApiParse
-  CompVer --> LibExport
-  ApiParse --> LibParser
-  ApiVoice --> LibState
+  Pages --> UI
+  UI --> API
+  UI --> Lib
+  API --> Lib
 ```
+
+### Complete Key File Reference
+
+- **UI Entry & Portal:** [app/page.tsx](../app/page.tsx), [app/verify/[billId]/page.tsx](../app/verify/%5BbillId%5D/page.tsx), [app/layout.tsx](../app/layout.tsx), [app/globals.css](../app/globals.css)
+- **Active Components:** [components/bill/CreateVoiceDock.tsx](../components/bill/CreateVoiceDock.tsx), [components/bill/VerificationCard.tsx](../components/bill/VerificationCard.tsx), [components/bill/LineItemRow.tsx](../components/bill/LineItemRow.tsx), [components/bill/ReadbackBar.tsx](../components/bill/ReadbackBar.tsx), [components/ledger/CustomerKhataTab.tsx](../components/ledger/CustomerKhataTab.tsx), [components/bot/WhatsAppBotTab.tsx](../components/bot/WhatsAppBotTab.tsx), [components/layout/AppHeader.tsx](../components/layout/AppHeader.tsx), [components/layout/BottomNav.tsx](../components/layout/BottomNav.tsx), [components/layout/DesktopPerspectiveBar.tsx](../components/layout/DesktopPerspectiveBar.tsx), [components/layout/WorkspaceSheets.tsx](../components/layout/WorkspaceSheets.tsx), [components/BusinessProfileModal.tsx](../components/BusinessProfileModal.tsx), [components/ui/BottomSheet.tsx](../components/ui/BottomSheet.tsx), [components/ui/Toast.tsx](../components/ui/Toast.tsx)
+- **Server & Domain Modules:** [lib/db.ts](../lib/db.ts), [lib/ledgerService.ts](../lib/ledgerService.ts), [lib/integrity.ts](../lib/integrity.ts), [lib/paise.ts](../lib/paise.ts), [lib/voiceParser.ts](../lib/voiceParser.ts), [lib/rateMemory.ts](../lib/rateMemory.ts), [lib/tradeVocabulary.ts](../lib/tradeVocabulary.ts), [lib/translateBridge.ts](../lib/translateBridge.ts), [lib/webhookHandlers.ts](../lib/webhookHandlers.ts), [lib/sarvamTts.ts](../lib/sarvamTts.ts)
+- **Client & Shared Helpers:** [lib/useVoiceCapture.ts](../lib/useVoiceCapture.ts), [lib/clientMappers.ts](../lib/clientMappers.ts), [lib/exportHelpers.ts](../lib/exportHelpers.ts), [lib/speech.ts](../lib/speech.ts), [lib/storage.ts](../lib/storage.ts), [lib/types.ts](../lib/types.ts), [lib/env.ts](../lib/env.ts)
+- **API Routes (`app/api/`):** [health](../app/api/health/route.ts), [voice](../app/api/voice/route.ts), [parse](../app/api/parse/route.ts), [translate](../app/api/translate/route.ts), [bills](../app/api/bills/route.ts), [bills/sync](../app/api/bills/sync/route.ts), [bills/[id]](../app/api/bills/%5Bid%5D/route.ts), [approve](../app/api/bills/%5Bid%5D/approve/route.ts), [dispute](../app/api/bills/%5Bid%5D/dispute/route.ts), [payment](../app/api/bills/%5Bid%5D/payment/route.ts), [ledger/briefing](../app/api/ledger/briefing/route.ts), [ledger/query](../app/api/ledger/query/route.ts), [nudges/dispatch](../app/api/nudges/dispatch/route.ts), [whatsapp/webhook](../app/api/whatsapp/webhook/route.ts), [whatsapp/messages](../app/api/whatsapp/messages/route.ts), [payments/webhook](../app/api/payments/webhook/route.ts), [sandbox/simulate](../app/api/sandbox/simulate/route.ts), [metrics](../app/api/metrics/route.ts), [profile](../app/api/profile/route.ts)
+- **Bundled Fonts & Container:** [public/fonts/NotoSansDevanagari-Regular.ttf](../public/fonts/NotoSansDevanagari-Regular.ttf), [public/fonts/NotoSansKannada-Regular.ttf](../public/fonts/NotoSansKannada-Regular.ttf), [public/fonts/NotoSansTamil-Regular.ttf](../public/fonts/NotoSansTamil-Regular.ttf), [Dockerfile](../Dockerfile), [docker-compose.yml](../docker-compose.yml), [.github/workflows/ci.yml](../.github/workflows/ci.yml)
+
+> **Note:** Legacy Round 1/2 files (`components/VoiceRecorder.tsx`, `components/VerificationCard.tsx`, `components/PendingBillsTab.tsx`) remain untouched in git only as historical artifacts and are not imported by the active Round 3 app.
 
 ---
 
-## 4. Hackathon Tooling Roles
+## 5. Technology & Tooling Stack
 
-| Tool / Layer | Role in BoliBill (1-Line Summary) |
-| :--- | :--- |
-| **Wispr Flow** | Builder voice-coding dictation workflow plus in-app text dictation fallback when browser mic is unavailable. |
-| **Web Speech API** | Zero-key in-browser microphone capture (`SpeechRecognition`) and 5-second audio readback (`speechSynthesis`). |
-| **Gemini Flash-Lite** | Server-side transcript-to-JSON extraction (`3.5-flash-lite` → `3.1-flash-lite`) for Devanagari, Hinglish, and self-corrections on Vercel. |
-| **Sarvam AI** | Optional server-side Indian STT (`saarika:v2.5`) and regional TTS (`bulbul:v2`) foundation for Round 3 multilingual voice. |
-| **Deterministic TS** | Computes every line subtotal, 18% GST, grand total, and advance amount in `lib/voiceParser.ts`—never LLM math. |
+| Layer | Technology & Purpose | Zero-Key Local Fallback |
+| --- | --- | --- |
+| **Voice Input & Equalizer** | `lib/useVoiceCapture.ts` (`MediaRecorder` `.webm`/`.m4a`/`.aac`/`.ogg` + `AudioContext` 5-bar RMS) | Browser Web `SpeechRecognition` + Wispr Flow / Text Dictation Drawer |
+| **Cloud Speech (STT / TTS)** | Sarvam AI (`saaras:v4` codemix with top-50 trade keyterms, `bulbul:v4-flash` -> `v3` -> `v2`) | Deterministic local parser + browser `speechSynthesis` readback |
+| **NLU Extraction & Khata AI** | Gemini (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`) for JSON extraction & Khata classification | `lib/voiceParser.ts` + `transliterateIndicToLatin()` + skeleton matching |
+| **Math, Integrity & Auth** | `lib/paise.ts` & `lib/integrity.ts` (integer paise, canonical SHA-256 seals, timing-safe HMAC) | Same deterministic server core runs offline with zero external keys |
+| **Embedded Persistence** | Node `node:sqlite` (`/app/data/bolibill.db` Docker volume; `/tmp/bolibill.db` serverless fallback) | `localStorage` draft sync (`POST /api/bills/sync`) + `?d=` seal-checked snapshots |
+| **Bilingual PDF & QR** | `jsPDF` + `qrcode` + bundled Devanagari/Kannada/Tamil fonts + high-DPI `<canvas>` Indic shaping | Runs 100% client-side with ASCII/TTF fallback in headless test environments |
+| **CI & Containerization** | GitHub Actions (`tsc`, `vitest`, `next build`, `docker compose build`) + Next.js standalone image | `docker compose up --build` boots cleanly on port `3000` without `.env` |

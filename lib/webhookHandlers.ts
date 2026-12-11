@@ -17,7 +17,7 @@ import {
   type LedgerBillRow,
 } from "./ledgerService";
 import { buildReadbackText, parseVoiceBill } from "./voiceParser";
-import type { TargetLanguage } from "./types";
+import type { TargetLanguage, WhatsAppMessageRecord } from "./types";
 
 export interface InboundWhatsAppInput {
   wamid?: string | null;
@@ -39,6 +39,8 @@ export interface InboundWhatsAppResult {
   bill: LedgerBillRow | null;
   readbackText?: string;
   outboundMessage: Record<string, unknown>;
+  inboundRecord?: WhatsAppMessageRecord;
+  outboundRecord?: WhatsAppMessageRecord;
   forwardedOrderDetected: boolean;
 }
 
@@ -339,6 +341,8 @@ export async function processInboundWhatsAppPayload(
     bill,
     readbackText,
     outboundMessage: outbound,
+    inboundRecord: inboundLog.record,
+    outboundRecord: outboundLog.record,
     forwardedOrderDetected,
   };
 }
@@ -363,6 +367,7 @@ export async function processUpiPaymentWebhook(
   paymentId: string;
   duplicate: boolean;
   receiptMessage: Record<string, unknown>;
+  receiptRecord: WhatsAppMessageRecord | null;
 }> {
   let targetBill = input.billId ? getBillRowById(input.billId) : null;
 
@@ -507,5 +512,6 @@ export async function processUpiPaymentWebhook(
     paymentId: recorded.payment.id,
     duplicate: recorded.duplicate,
     receiptMessage,
+    receiptRecord: outbox?.record || null,
   };
 }

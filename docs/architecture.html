@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BoliBill — Visual Architecture Reference</title>
+  <title>BoliBill — Visual Architecture Reference (Round 3 Hardened)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -26,7 +26,7 @@
       border-bottom: 4px solid #059669;
     }
     .topbar-inner {
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
     }
     .eyebrow {
@@ -50,7 +50,7 @@
       color: #cbd5e1;
     }
     main {
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 28px auto 48px;
       padding: 0 20px;
       display: flex;
@@ -70,6 +70,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
       margin-bottom: 14px;
       border-bottom: 1px solid #f1f5f9;
       padding-bottom: 10px;
@@ -89,6 +91,31 @@
       background: #ecfdf5;
       color: #047857;
       border: 1px solid #a7f3d0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 6px;
+    }
+    .invariant-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .invariant-box h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #047857;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .invariant-box p {
+      margin: 0;
+      font-size: 13px;
+      color: #334155;
     }
     .mermaid {
       display: flex;
@@ -118,6 +145,7 @@
       padding: 12px 14px;
       border-top: 1px solid #e2e8f0;
       color: #334155;
+      vertical-align: top;
     }
     tr:nth-child(even) td {
       background: #f8fafc;
@@ -135,10 +163,10 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="eyebrow">Scaler × Wispr Flow Hackathon · Round 2</div>
+      <div class="eyebrow">Scaler × Wispr Flow Hackathon · Round 3 Finale (Hardened)</div>
       <h1>BoliBill — Visual Architecture Reference</h1>
       <p class="subtitle">
-        Zero-Key Local Docker + Hosted Cloud Hybrid Architecture, Voice &amp; Speak Fix Flow, Codebase Ownership, and Tooling Roles
+        Zero-Key Docker SQLite + Optional Sarvam/Gemini Cloud Hybrid · Daylight Parchi 3-Tab Shell &amp; Buyer Portal · 0% LLM Arithmetic
       </p>
     </div>
   </header>
@@ -146,135 +174,198 @@
   <main>
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">1. High-Level System &amp; Deployment Map</h2>
-        <span class="pill">Dual-Mode Runtime</span>
+        <h2 class="card-title">Architectural Guarantees</h2>
+        <span class="pill">Non-Negotiable Invariants</span>
+      </div>
+      <div class="grid-3">
+        <div class="invariant-box">
+          <h3>Zero-Key Docker Boot</h3>
+          <p><code>docker compose up --build</code> runs end-to-end on port <code>3000</code> with zero API keys using embedded <code>node:sqlite</code> and deterministic local fallbacks (<code>local-zero-key</code>).</p>
+        </div>
+        <div class="invariant-box">
+          <h3>0% LLM Arithmetic</h3>
+          <p>Every item subtotal, 18% GST, advance percent, payment credit, and udhaar balance is computed in TypeScript integer-paise math (<code>lib/paise.ts</code> &amp; <code>lib/integrity.ts</code>).</p>
+        </div>
+        <div class="invariant-box">
+          <h3>Server Enforcement &amp; Continuity</h3>
+          <p>Server-side <code>Rate TBD</code> gate (<code>409</code>), SHA-256 tamper seals, atomic <code>BEGIN IMMEDIATE</code> ledger transactions, HMAC webhooks, and seal-checked <code>?d=</code> snapshot continuity.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">1. Runtime Topology &amp; Dual-Mode System Map</h2>
+        <span class="pill">Zero-Key Local Docker · Cloud Live Hybrid</span>
       </div>
       <div class="mermaid">
 flowchart TB
-  subgraph Local["Local Zero-Key Docker (docker compose up)"]
-    direction LR
-    L_UI["Browser Mic & UI (Web Speech API)"]
-    L_Parse["lib/voiceParser.ts (Deterministic Math)"]
-    L_Out["Mahale Merchants: localStorage + jsPDF UPI QR + wa.me/91"]
-    L_UI --> L_Parse --> L_Out
+  subgraph Client["Client Layer (Daylight Parchi UI + Public Buyer Portal)"]
+    Shell["3-Tab Shell (app/page.tsx): Create, Khata & Dues, WhatsApp Bot"]
+    Verify["Public Buyer Portal (app/verify/[billId]/page.tsx)"]
+    VoiceHook["Unified Voice Capture (lib/useVoiceCapture.ts): MediaRecorder + RMS / Web Speech"]
+    PDF["Bilingual PDF & QR (lib/exportHelpers.ts): Canvas Indic Shaping + jsPDF"]
+    LS["localStorage Cache & Portable ?d= Continuity Snapshots"]
   end
 
-  subgraph Cloud["Cloud / Hosted Mode (bolibill.vercel.app)"]
-    direction LR
-    C_UI["Same React UI (app/page.tsx)"]
-    C_Voice["/api/voice (Optional SARVAM_API_KEY STT/TTS)"]
-    C_Parse["/api/parse (Gemini Flash-Lite or Local Fallback)"]
-    C_Math["Deterministic TS Math (recalculateBill)"]
-    C_Health["/api/health (Engine Mode Badge)"]
-    C_UI --> C_Voice --> C_Parse --> C_Math
-    C_UI --> C_Health
+  subgraph Server["Next.js Route Handlers (app/api/*)"]
+    VoiceAPI["/api/voice (Saaras v4 + Top-50 Keyterms / Bulbul v4-flash -> v3 -> v2)"]
+    ParseAPI["/api/parse & /api/translate (Gemini NLU or Local Bridge)"]
+    BillsAPI["/api/bills/* & /sync (Create, Scope v2, Approve, Dispute, Payment)"]
+    LedgerAPI["/api/ledger/briefing & /query (Morning Audio + AI Khata Search)"]
+    HookAPI["/api/nudges/dispatch, /whatsapp/*, /payments/webhook, /sandbox/simulate"]
+    OpsAPI["/api/health, /api/metrics, /api/profile"]
   end
+
+  subgraph Core["Deterministic Core & Embedded Persistence (lib/*)"]
+    Integrity["lib/integrity.ts & lib/paise.ts (Paise Math, SHA-256, Timing-Safe HMAC)"]
+    Parser["lib/voiceParser.ts (Indic Transliteration, Numerals, Self-Correction, Intents)"]
+    LedgerSvc["lib/ledgerService.ts (BEGIN IMMEDIATE Tx, Overpayment Guard, Snapshot Hydrate)"]
+    RateBridge["lib/rateMemory.ts, tradeVocabulary.ts, translateBridge.ts, webhookHandlers.ts"]
+    SQLite[("Embedded SQLite (node:sqlite)\n/app/data/bolibill.db or /tmp/bolibill.db")]
+    Fonts["Bundled Indic TTF Fonts\nDevanagari · Kannada · Tamil"]
+  end
+
+  Shell --> VoiceHook
+  Shell --> PDF
+  Shell <--> LS
+  Verify <--> LS
+  PDF --> Fonts
+
+  VoiceHook --> VoiceAPI
+  Shell --> ParseAPI
+  Shell --> BillsAPI
+  Shell --> LedgerAPI
+  Shell --> HookAPI
+  Shell --> OpsAPI
+  Verify --> BillsAPI
+  Verify --> HookAPI
+
+  VoiceAPI --> RateBridge
+  ParseAPI --> Parser
+  ParseAPI --> RateBridge
+  BillsAPI --> LedgerSvc
+  LedgerAPI --> LedgerSvc
+  LedgerAPI --> Parser
+  HookAPI --> RateBridge
+  LedgerSvc --> Integrity
+  LedgerSvc --> RateBridge
+  RateBridge --> LedgerSvc
+  LedgerSvc <--> SQLite
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">2. End-to-End Voice &amp; Speak Fix Sequence</h2>
-        <span class="pill">Mic → Parse → Readback → Continuous Fix → Share</span>
+        <h2 class="card-title">2. End-to-End Closed-Loop Voice, Ledger &amp; Buyer Settlement Sequence</h2>
+        <span class="pill">Voice → Verify → 5-Lang Dispatch → Sign-Off → UPI Settlement</span>
       </div>
       <div class="mermaid">
 sequenceDiagram
-  participant U as Contractor
-  participant UI as VoiceRecorder / VerificationCard
-  participant Speech as Web Speech / SpeechSynthesis
-  participant API as /api/parse (Gemini + Local)
-  participant Math as lib/voiceParser.ts
-  participant Out as jsPDF QR + Clean WhatsApp
+  actor C as Contractor
+  actor B as Buyer
+  participant UI as Create / Khata / Bot (useVoiceCapture + VerificationCard)
+  participant Voice as /api/voice (Sarvam or Web Speech)
+  participant NLU as /api/parse & /api/ledger/query
+  participant Ledger as /api/bills & ledgerService (SQLite)
+  participant Portal as /verify/[billId] & Webhooks
+  participant Out as exportHelpers (Canvas Indic PDF & wa.me)
 
-  U->>UI: Tap Mic and speak Hinglish, Hindi, or Marathi
-  UI->>Speech: Capture transcript or /api/voice Sarvam STT
-  Speech-->>UI: Return transcript on recognition end
-  UI->>API: POST /api/parse (mode create)
-  API->>Math: Extract items and compute deterministic totals
-  Math-->>UI: Return Bill + 5-sec readbackText
-  UI->>Speech: Auto-play 5-second TTS readback
-  U->>UI: Tap Speak Fix (continuous, 3.5s silence or Tap Stop)
-  UI->>API: POST /api/parse (mode fix, existingBill)
-  API->>Math: Overwrite target field and recalculate totals
-  Math-->>UI: Updated Bill + Heard/Changed notice
-  U->>Out: Download PDF (UPI QR + 7-day note) or wa.me/91 share
+  C->>UI: Tap Hero Mic (Auto, hi, mr, kn, ta, en)
+  UI->>Voice: Single getUserMedia -> AudioContext RMS + MediaRecorder (.webm/.m4a/.aac/.ogg)
+  Voice-->>UI: Saaras v4 transcript + detectedLang (or Web Speech / Wispr fallback)
+  UI->>NLU: POST /api/parse (or /api/ledger/query for Khata AI Search)
+  NLU-->>UI: Draft + Rate Memory (spoken/memory/tbd) + Disambiguation + 5s Readback
+  C->>UI: Speak Fix / Hands-free "Haan" or Tap Confirm Bill
+  UI->>Ledger: POST /api/bills (409 on Rate TBD; else BEGIN IMMEDIATE + SHA-256 seal)
+  Ledger-->>UI: Sealed Bill (shortSeal) + Portable ?d= Snapshot
+  UI->>Out: Bilingual 5-Lang PDF (Canvas Indic Shaping + UPI QR) or Clean WhatsApp Link
+  B->>Portal: Open /verify/[billId]?d=snapshot (hydrates cold /tmp via SHA-256 check)
+  B->>Portal: Approve Scope (SCOPE_APPROVED), Flag Issue (DISPUTED), or Pay UPI
+  Portal->>Ledger: POST approve / dispute / payment (or HMAC Webhook / AB0 Simulator)
+  Ledger-->>Portal: Idempotent PAID Settlement + PAID_RECEIPT Enqueued
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">3. Codebase File Map</h2>
-        <span class="pill">app/ · components/ · lib/ · Root</span>
+        <h2 class="card-title">3. Active Repository File Map</h2>
+        <span class="pill">app/ · components/ · lib/ · public/fonts/ · Root</span>
       </div>
       <div class="mermaid">
 flowchart LR
-  subgraph AppDir["app/"]
-    AppShell["page.tsx, layout.tsx, globals.css - 2-tab mobile UI shell"]
-    ApiHealth["api/health/route.ts - Independent voice and parse status"]
-    ApiParse["api/parse/route.ts - Gemini Flash-Lite with local fallback"]
-    ApiVoice["api/voice/route.ts - Sarvam STT and TTS proxy"]
+  subgraph AppDir["app/ & Pages"]
+    AppMain["page.tsx, layout.tsx, globals.css - 3-Tab Daylight Parchi Mobile Shell"]
+    AppVerify["verify/[billId]/page.tsx - Zero-Login Buyer Sign-Off & Bilingual PDF Portal"]
+    ApiBills["api/bills/* & /sync - Create, Scope v2 Supersede, Approve, Dispute, Payment"]
+    ApiVoice["api/voice, api/parse, api/translate, api/ledger/{briefing,query}, api/nudges/dispatch"]
+    ApiHooks["api/whatsapp/*, api/payments/webhook, api/sandbox/simulate, api/health, api/metrics, api/profile"]
   end
 
   subgraph CompDir["components/"]
-    CompRec["VoiceRecorder.tsx - Mic visualizer and 3 demos"]
-    CompVer["VerificationCard.tsx - Continuous Speak Fix, 10-digit WA"]
-    CompPend["PendingBillsTab.tsx - Udhaar list, Scope-Lock, reminders"]
-    CompProf["BusinessProfileModal.tsx - Mahale Merchants profile modal"]
+    CompBill["bill/: CreateVoiceDock, VerificationCard, LineItemRow, ReadbackBar"]
+    CompTabs["ledger/CustomerKhataTab.tsx & bot/WhatsAppBotTab.tsx"]
+    CompLayout["layout/: AppHeader, BottomNav, DesktopPerspectiveBar, WorkspaceSheets"]
+    CompShared["ui/{BottomSheet,Toast}.tsx & BusinessProfileModal.tsx"]
   end
 
-  subgraph LibDir["lib/"]
-    LibParser["voiceParser.ts & types.ts - Indian numbers, TS math"]
-    LibState["storage.ts, speech.ts, env.ts - localStorage, TTS, runtime keys"]
-    LibExport["exportHelpers.ts - ASCII jsPDF, UPI QR, clean WA"]
+  subgraph LibDir["lib/ & Assets"]
+    LibVoice["useVoiceCapture.ts, voiceParser.ts, speech.ts, sarvamTts.ts, tradeVocabulary.ts"]
+    LibCore["paise.ts, integrity.ts, db.ts, ledgerService.ts, rateMemory.ts, clientMappers.ts"]
+    LibOut["translateBridge.ts, webhookHandlers.ts, exportHelpers.ts, storage.ts, env.ts, types.ts"]
+    FontsDir["public/fonts/: NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf"]
   end
 
-  subgraph RootDir["Root Config"]
-    RootCfg["Dockerfile, docker-compose.yml, .env.example, next.config.ts - Zero-key Linux container build"]
-  end
-
-  AppShell --> CompRec
-  AppShell --> CompVer
-  AppShell --> CompPend
-  AppShell --> CompProf
-  CompRec --> ApiParse
-  CompVer --> LibExport
-  ApiParse --> LibParser
-  ApiVoice --> LibState
+  AppMain --> CompBill
+  AppMain --> CompTabs
+  AppMain --> CompLayout
+  AppMain --> CompShared
+  AppVerify --> ApiBills
+  CompBill --> LibVoice
+  CompBill --> LibOut
+  ApiBills --> LibCore
+  ApiVoice --> LibOut
+  ApiHooks --> LibOut
+  LibOut --> FontsDir
       </div>
     </section>
 
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">4. Hackathon Tooling Roles</h2>
-        <span class="pill">Plain-English Summary</span>
+        <h2 class="card-title">4. Tooling &amp; Subsystem Matrix</h2>
+        <span class="pill">Verified Stack &amp; Zero-Key Fallbacks</span>
       </div>
       <table>
         <thead>
           <tr>
-            <th style="width: 24%;">Tool / Layer</th>
-            <th>Role in BoliBill (1-Line Summary)</th>
+            <th style="width: 24%;">Layer / Tool</th>
+            <th>Live Implementation Role &amp; Zero-Key Fallback</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>Wispr Flow</strong></td>
-            <td>Builder voice-coding dictation workflow plus in-app text dictation fallback when browser mic is unavailable.</td>
+            <td><strong>Unified Audio Capture</strong></td>
+            <td><code>lib/useVoiceCapture.ts</code> shares a single <code>getUserMedia</code> stream across the 5-bar <code>AudioContext</code> RMS visualizer and chunked <code>MediaRecorder</code> (<code>.webm</code>/<code>.m4a</code>/<code>.aac</code>/<code>.ogg</code>), falling back cleanly to Web <code>SpeechRecognition</code> + Wispr Flow dictation drawer.</td>
           </tr>
           <tr>
-            <td><strong>Web Speech API</strong></td>
-            <td>Zero-key in-browser microphone capture (<code>SpeechRecognition</code>) and 5-second audio readback (<code>speechSynthesis</code>).</td>
+            <td><strong>Sarvam AI Voice</strong></td>
+            <td>Optional STT via <code>saaras:v4</code> (<code>codemix</code> + top-50 trade keyterms from <code>lib/tradeVocabulary.ts</code>, fallback <code>saarika:v2.5</code>) and expressive 5-language TTS via <code>bulbul:v4-flash</code> → <code>v3</code> → <code>v2</code> (<code>lib/sarvamTts.ts</code>), or browser <code>speechSynthesis</code> when key is absent.</td>
           </tr>
           <tr>
-            <td><strong>Gemini Flash-Lite</strong></td>
-            <td>Server-side transcript-to-JSON extraction (<code>3.5-flash-lite</code> → <code>3.1-flash-lite</code>) for Devanagari, Hinglish, and self-corrections on Vercel.</td>
+            <td><strong>Gemini Flash-Lite NLU</strong></td>
+            <td>Optional JSON item extraction (<code>/api/parse</code>) and multilingual Khata search classification (<code>/api/ledger/query</code>) via <code>gemini-3.5-flash-lite</code> → <code>gemini-3.1-flash-lite</code>, paired with <code>transliterateIndicToLatin()</code> and skeleton matching locally.</td>
           </tr>
           <tr>
-            <td><strong>Sarvam AI</strong></td>
-            <td>Optional server-side Indian STT (<code>saarika:v2.5</code>) and regional TTS (<code>bulbul:v2</code>) foundation for Round 3 multilingual voice.</td>
+            <td><strong>Deterministic Math &amp; Seals</strong></td>
+            <td><code>lib/paise.ts</code> and <code>lib/integrity.ts</code> enforce strict integer-paise arithmetic, canonical sorted-JSON SHA-256 seals (<code>verifyBillIntegrity</code>), and timing-safe webhook HMAC validation (<code>verifyHmacSha256</code>).</td>
           </tr>
           <tr>
-            <td><strong>Deterministic TS</strong></td>
-            <td>Computes every line subtotal, 18% GST, grand total, and advance amount in <code>lib/voiceParser.ts</code>—never LLM math.</td>
+            <td><strong>SQLite &amp; Continuity Layer</strong></td>
+            <td>Embedded <code>node:sqlite</code> (<code>lib/db.ts</code>, 8 tables persisted to Docker volume <code>bolibill_data:/app/data</code> or serverless <code>/tmp/bolibill.db</code>), paired with seal-verified portable <code>?d=</code> / <code>billSnapshot</code> continuity and <code>POST /api/bills/sync</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>5-Lang Bilingual PDF &amp; QR</strong></td>
+            <td><code>lib/exportHelpers.ts</code> renders high-DPI offscreen <code>&lt;canvas&gt;</code> Indic shaping with bundled <code>NotoSansDevanagari</code>, <code>NotoSansKannada</code>, and <code>NotoSansTamil</code> fonts alongside locked-digit translations, UPI QR codes, and SHA-256 verification seals.</td>
           </tr>
         </tbody>
       </table>

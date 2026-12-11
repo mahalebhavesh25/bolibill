@@ -7,6 +7,7 @@ import { toPdfAscii } from "./voiceParser";
 import {
   getBilingualBillLabels,
   normalizeTargetLanguage,
+  translateBillContent,
 } from "./translateBridge";
 import {
   calculateBillTotals,
@@ -20,8 +21,28 @@ export { toPdfAscii };
 export interface PdfExportOptions {
   dualLanguage?: boolean;
   customerLang?: TargetLanguage;
+  ownerLang?: TargetLanguage;
   appUrl?: string;
   dryRun?: boolean;
+}
+
+export function resolvePdfLanguagePair(
+  ownerLang?: TargetLanguage | string,
+  customerLang?: TargetLanguage | string
+): {
+  primaryLang: TargetLanguage;
+  secondaryLang: TargetLanguage | null;
+  isDual: boolean;
+} {
+  const owner = normalizeTargetLanguage(ownerLang || "en");
+  const customer = normalizeTargetLanguage(customerLang || "en");
+  if (owner === "en" && customer === "en") {
+    return { primaryLang: "en", secondaryLang: null, isDual: false };
+  }
+  if (owner === customer) {
+    return { primaryLang: "en", secondaryLang: customer, isDual: true };
+  }
+  return { primaryLang: owner, secondaryLang: customer, isDual: true };
 }
 
 export function formatINR(amount: number): string {
@@ -176,13 +197,15 @@ async function tryLoadScriptFont(
 
 async function loadNeededPdfFonts(
   doc: jsPDF,
-  targetLang: TargetLanguage,
+  languages: Array<TargetLanguage | null | undefined>,
   textsToInspect: string[]
 ): Promise<LoadedPdfFonts> {
   const needed = new Set<PdfScript>();
-  if (targetLang === "hi" || targetLang === "mr") needed.add("devanagari");
-  if (targetLang === "kn") needed.add("kannada");
-  if (targetLang === "ta") needed.add("tamil");
+  for (const lang of languages) {
+    if (lang === "hi" || lang === "mr") needed.add("devanagari");
+    if (lang === "kn") needed.add("kannada");
+    if (lang === "ta") needed.add("tamil");
+  }
 
   for (const txt of textsToInspect) {
     if (hasDevanagari(txt)) needed.add("devanagari");
@@ -396,19 +419,26 @@ function drawSafePdfText(
 
 function drawInlineBilingualLabel(
   doc: jsPDF,
-  englishLabel: string,
-  nativeLabel: string,
+  primaryLabel: string,
+  secondaryLabel: string,
   x: number,
   y: number,
   loadedFonts: LoadedPdfFonts,
   options: SafePdfTextOptions = {}
 ) {
   doc.setFont("helvetica", options.weight || "normal");
-  if (!nativeLabel) {
-    doc.text(englishLabel, x, y);
+  const cleanSecondary =
+    secondaryLabel && secondaryLabel !== primaryLabel ? secondaryLabel : "";
+  const combined = cleanSecondary
+    ? `${primaryLabel} / ${cleanSecondary}`
+    : primaryLabel;
+
+  const hasIndic = Boolean(detectPdfScript(combined));
+  if (!hasIndic) {
+    doc.text(combined, x, y);
     return;
   }
-  const combined = `${englishLabel} / ${nativeLabel}`;
+
   const shaped = renderShapedIndicPng(combined, options);
   if (shaped) {
     doc.addImage(
@@ -424,23 +454,38 @@ function drawInlineBilingualLabel(
     return;
   }
 
-  const script = detectPdfScript(nativeLabel);
-  if (script && loadedFonts[script]) {
-    const prefix = `${englishLabel} / `;
-    doc.text(prefix, x, y);
-    const w = doc.getTextWidth(prefix);
-    doc.setFont(PDF_FONT_CONFIG[script].family, "normal");
-    doc.text(nativeLabel, x + w, y);
-    doc.setFont("helvetica", "normal");
-  } else {
-    doc.text(englishLabel, x, y);
-  }
+  drawSafePdfText(doc, combined, x, y, loadedFonts, options);
+}
+
+const EN_PDF_LABELS = {
+  lang: "en" as TargetLanguage,
+  estimateNative: "ESTIMATE",
+  invoiceNative: "INVOICE",
+  customerNative: "Customer",
+  colItemNative: "Item",
+  colQtyNative: "Qty",
+  colRateNative: "Rate",
+  colAmountNative: "Amount",
+  subtotalNative: "Subtotal",
+  gstNative: "GST (18%)",
+  grandTotalNative: "Grand Total",
+  advanceNative: "Advance",
+  paidNative: "Paid",
+  balanceDueNative: "Balance Due",
+  payableNowNative: "Payable Now",
+  estimateValidityNative:
+    "Note: Estimate valid for 7 days. Material rates subject to market change.",
+};
+
+function getPdfLangLabels(lang: TargetLanguage) {
+  if (lang === "en") return EN_PDF_LABELS;
+  return getBilingualBillLabels(lang);
 }
 
 /**
- * Generates a crisp bilingual PDF supporting English + the customer's language
- * (`en`, `hi`, `mr`, `kn`, `ta`) with bundled Noto Sans fonts, UPI QR code,
- * and cryptographic SHA-256 verification seal.
+ * Generates a crisp bilingual PDF supporting smart OwnerLang + CustomerLang
+ * pairing (auto-pairing with English when both match) with bundled Noto Sans fonts,
+ * high-DPI Canvas Indic shaping, UPI QR code, and cryptographic SHA-256 seal.
  */
 export async function downloadBillPdf(
   bill: Bill,
@@ -449,23 +494,104 @@ export async function downloadBillPdf(
 ): Promise<jsPDF> {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const targetLang = normalizeTargetLanguage(
+  const resolvedCustomerLang = normalizeTargetLanguage(
     options.customerLang ||
       bill.customerLang ||
       (bill.language === "hi-IN" ? "hi" : "en")
   );
-  const labels = getBilingualBillLabels(targetLang);
-  const isDual = targetLang !== "en";
+  const resolvedOwnerLang = normalizeTargetLanguage(
+    options.ownerLang || profile.defaultLang || "en"
+  );
+  const { primaryLang, secondaryLang, isDual } =
+    options.dualLanguage === false
+      ? {
+          primaryLang: resolvedCustomerLang,
+          secondaryLang: null,
+          isDual: false,
+        }
+      : resolvePdfLanguagePair(resolvedOwnerLang, resolvedCustomerLang);
 
-  const loadedFonts = await loadNeededPdfFonts(doc, targetLang, [
-    profile.businessName || "",
-    bill.customerName || "",
-    ...bill.items.flatMap((it) => [
-      it.name || "",
-      it.translatedName || "",
-      it.translatedUnit || "",
-    ]),
-  ]);
+  const primaryLabels = getPdfLangLabels(primaryLang);
+  const secondaryLabels = secondaryLang ? getPdfLangLabels(secondaryLang) : null;
+
+  const primaryTranslated =
+    primaryLang === "en"
+      ? null
+      : await translateBillContent({
+          items: bill.items,
+          sourceLang: bill.language,
+          targetLang: primaryLang,
+        });
+  const secondaryTranslated =
+    isDual && secondaryLang && secondaryLang !== "en"
+      ? await translateBillContent({
+          items: bill.items,
+          sourceLang: bill.language,
+          targetLang: secondaryLang,
+        })
+      : null;
+
+  const displayRows = bill.items.map((item, idx) => {
+    const primaryName =
+      primaryLang === "en"
+        ? item.name || "Item"
+        : primaryTranslated?.items[idx]?.translatedName ||
+          (resolvedCustomerLang === primaryLang && item.translatedName) ||
+          item.name ||
+          "Item";
+    const primaryUnit =
+      primaryLang === "en"
+        ? toPdfAscii(item.unit)
+        : primaryTranslated?.items[idx]?.translatedUnit ||
+          (resolvedCustomerLang === primaryLang && item.translatedUnit) ||
+          item.unit;
+
+    const secondaryName =
+      isDual && secondaryLang
+        ? secondaryLang === "en"
+          ? item.name || "Item"
+          : secondaryTranslated?.items[idx]?.translatedName ||
+            (resolvedCustomerLang === secondaryLang && item.translatedName) ||
+            ""
+        : "";
+    const secondaryUnit =
+      isDual && secondaryLang
+        ? secondaryLang === "en"
+          ? toPdfAscii(item.unit)
+          : secondaryTranslated?.items[idx]?.translatedUnit ||
+            (resolvedCustomerLang === secondaryLang && item.translatedUnit) ||
+            ""
+        : "";
+
+    return {
+      item,
+      primaryName,
+      primaryUnit,
+      secondaryName:
+        secondaryName && secondaryName !== primaryName ? secondaryName : "",
+      secondaryUnit:
+        secondaryUnit && secondaryUnit !== primaryUnit ? secondaryUnit : "",
+    };
+  });
+
+  const loadedFonts = await loadNeededPdfFonts(
+    doc,
+    [primaryLang, secondaryLang],
+    [
+      profile.businessName || "",
+      bill.customerName || "",
+      primaryLabels.customerNative,
+      primaryLabels.colItemNative,
+      secondaryLabels?.customerNative || "",
+      secondaryLabels?.colItemNative || "",
+      ...displayRows.flatMap((r) => [
+        r.primaryName,
+        r.primaryUnit,
+        r.secondaryName,
+        r.secondaryUnit,
+      ]),
+    ]
+  );
 
   // Header band
   doc.setFillColor(5, 150, 105);
@@ -491,28 +617,42 @@ export async function downloadBillPdf(
     22
   );
   doc.text(
-    isDual
-      ? `BoliBill Bilingual Parchi (EN + ${labels.lang.toUpperCase()})`
+    isDual && secondaryLang
+      ? `BoliBill Bilingual Parchi (${primaryLang.toUpperCase()} + ${secondaryLang.toUpperCase()})`
       : "BoliBill Voice-First Quotation & Invoice",
     14,
     29
   );
 
   // Doc type badge
-  const docEnTitle = bill.docType === "Estimate" ? "ESTIMATE" : "INVOICE";
-  const docNativeTitle =
-    bill.docType === "Estimate" ? labels.estimateNative : labels.invoiceNative;
+  const docPrimaryTitle =
+    bill.docType === "Estimate"
+      ? primaryLabels.estimateNative
+      : primaryLabels.invoiceNative;
+  const docSecondaryTitle =
+    isDual && secondaryLabels
+      ? bill.docType === "Estimate"
+        ? secondaryLabels.estimateNative
+        : secondaryLabels.invoiceNative
+      : "";
+
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.text(docEnTitle, pageWidth - 14, 13, { align: "right" });
-  if (isDual && docNativeTitle) {
+  doc.setFontSize(11.5);
+  drawSafePdfText(doc, docPrimaryTitle, pageWidth - 14, 13, loadedFonts, {
+    align: "right",
+    fontSizePt: 11.5,
+    weight: "bold",
+    color: "#FFFFFF",
+    maxWidthMm: 60,
+  });
+  if (isDual && docSecondaryTitle && docSecondaryTitle !== docPrimaryTitle) {
     doc.setFontSize(9.5);
-    drawSafePdfText(doc, docNativeTitle, pageWidth - 14, 19, loadedFonts, {
+    drawSafePdfText(doc, docSecondaryTitle, pageWidth - 14, 19, loadedFonts, {
       align: "right",
       fontSizePt: 9.5,
       weight: "bold",
       color: "#FFFFFF",
-      maxWidthMm: 55,
+      maxWidthMm: 60,
     });
   }
   doc.setFont("helvetica", "normal");
@@ -520,13 +660,13 @@ export async function downloadBillPdf(
   doc.text(
     `${bill.billNumber}${bill.revisionLabel ? ` (${bill.revisionLabel})` : ""}`,
     pageWidth - 14,
-    isDual && docNativeTitle ? 25.5 : 21,
+    isDual && docSecondaryTitle ? 25.5 : 21,
     { align: "right" }
   );
   doc.text(
     new Date(bill.updatedAt || bill.createdAt).toLocaleDateString("en-IN"),
     pageWidth - 14,
-    isDual && docNativeTitle ? 31.5 : 27,
+    isDual && docSecondaryTitle ? 31.5 : 27,
     { align: "right" }
   );
 
@@ -534,11 +674,15 @@ export async function downloadBillPdf(
   doc.setTextColor(17, 24, 39);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
+  const custHeaderPrefix =
+    isDual &&
+    secondaryLabels &&
+    secondaryLabels.customerNative !== primaryLabels.customerNative
+      ? `${primaryLabels.customerNative} (${secondaryLabels.customerNative})`
+      : primaryLabels.customerNative;
   drawSafePdfText(
     doc,
-    isDual && labels.customerNative
-      ? `Customer (${labels.customerNative}): ${bill.customerName || "Walk-in Customer"}`
-      : `Customer: ${bill.customerName || "Walk-in Customer"}`,
+    `${custHeaderPrefix}: ${bill.customerName || "Walk-in Customer"}`,
     14,
     47,
     loadedFonts,
@@ -567,26 +711,52 @@ export async function downloadBillPdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.text("#", 17, y);
-  doc.text("Item", 25, y);
-  doc.text("Qty", 112, y, { align: "right" });
-  doc.text("Rate", 146, y, { align: "right" });
-  doc.text("Amount", pageWidth - 17, y, { align: "right" });
+  drawSafePdfText(doc, primaryLabels.colItemNative, 25, y, loadedFonts, {
+    fontSizePt: 9.5,
+    weight: "bold",
+    color: "#1F2937",
+  });
+  drawSafePdfText(doc, primaryLabels.colQtyNative, 112, y, loadedFonts, {
+    align: "right",
+    fontSizePt: 9.5,
+    weight: "bold",
+    color: "#1F2937",
+  });
+  drawSafePdfText(doc, primaryLabels.colRateNative, 146, y, loadedFonts, {
+    align: "right",
+    fontSizePt: 9.5,
+    weight: "bold",
+    color: "#1F2937",
+  });
+  drawSafePdfText(
+    doc,
+    primaryLabels.colAmountNative,
+    pageWidth - 17,
+    y,
+    loadedFonts,
+    {
+      align: "right",
+      fontSizePt: 9.5,
+      weight: "bold",
+      color: "#1F2937",
+    }
+  );
 
-  if (isDual) {
+  if (isDual && secondaryLabels) {
     doc.setFontSize(8);
     doc.setTextColor(71, 85, 105);
-    drawSafePdfText(doc, labels.colItemNative, 25, y + 4.3, loadedFonts, {
+    drawSafePdfText(doc, secondaryLabels.colItemNative, 25, y + 4.3, loadedFonts, {
       fontSizePt: 8,
       weight: "bold",
       color: "#475569",
     });
-    drawSafePdfText(doc, labels.colQtyNative, 112, y + 4.3, loadedFonts, {
+    drawSafePdfText(doc, secondaryLabels.colQtyNative, 112, y + 4.3, loadedFonts, {
       align: "right",
       fontSizePt: 8,
       weight: "bold",
       color: "#475569",
     });
-    drawSafePdfText(doc, labels.colRateNative, 146, y + 4.3, loadedFonts, {
+    drawSafePdfText(doc, secondaryLabels.colRateNative, 146, y + 4.3, loadedFonts, {
       align: "right",
       fontSizePt: 8,
       weight: "bold",
@@ -594,7 +764,7 @@ export async function downloadBillPdf(
     });
     drawSafePdfText(
       doc,
-      labels.colAmountNative,
+      secondaryLabels.colAmountNative,
       pageWidth - 17,
       y + 4.3,
       loadedFonts,
@@ -613,7 +783,8 @@ export async function downloadBillPdf(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
 
-  bill.items.forEach((item, index) => {
+  displayRows.forEach((row, index) => {
+    const { item, primaryName, primaryUnit, secondaryName, secondaryUnit } = row;
     if (y > 224) {
       doc.addPage();
       y = 20;
@@ -621,24 +792,20 @@ export async function downloadBillPdf(
     doc.setTextColor(17, 24, 39);
     doc.text(String(index + 1), 17, y);
 
-    const primaryLabel = item.name || "Item";
-    drawSafePdfText(doc, primaryLabel, 25, y, loadedFonts, {
+    drawSafePdfText(doc, primaryName, 25, y, loadedFonts, {
       fontSizePt: 9.5,
       weight: "normal",
       color: "#111827",
       maxWidthMm: 64,
     });
 
-    const hasSecondLang =
-      isDual &&
-      Boolean(item.translatedName) &&
-      item.translatedName !== item.name;
-    const hasSecondUnit =
-      isDual &&
-      Boolean(item.translatedUnit) &&
-      item.translatedUnit !== item.unit;
-
-    doc.text(`${item.qty} ${toPdfAscii(item.unit)}`, 112, y, { align: "right" });
+    drawSafePdfText(doc, `${item.qty} ${primaryUnit}`, 112, y, loadedFonts, {
+      align: "right",
+      fontSizePt: 9.2,
+      weight: "normal",
+      color: "#111827",
+      maxWidthMm: 26,
+    });
     doc.text(
       item.rateSource === "tbd" ? "Rate TBD" : formatINR(item.rate),
       146,
@@ -654,20 +821,20 @@ export async function downloadBillPdf(
     );
     doc.setFont("helvetica", "normal");
 
-    if (hasSecondLang || hasSecondUnit) {
+    if (secondaryName || secondaryUnit) {
       y += 4.6;
       doc.setFontSize(8.2);
       doc.setTextColor(71, 85, 105);
-      if (hasSecondLang && item.translatedName) {
-        drawSafePdfText(doc, item.translatedName, 25, y, loadedFonts, {
+      if (secondaryName) {
+        drawSafePdfText(doc, secondaryName, 25, y, loadedFonts, {
           fontSizePt: 8.2,
           weight: "normal",
           color: "#475569",
           maxWidthMm: 64,
         });
       }
-      if (hasSecondUnit && item.translatedUnit) {
-        drawSafePdfText(doc, item.translatedUnit, 112, y, loadedFonts, {
+      if (secondaryUnit) {
+        drawSafePdfText(doc, secondaryUnit, 112, y, loadedFonts, {
           align: "right",
           fontSizePt: 8.2,
           weight: "normal",
@@ -690,8 +857,8 @@ export async function downloadBillPdf(
   doc.setTextColor(55, 65, 81);
   drawInlineBilingualLabel(
     doc,
-    "Subtotal",
-    isDual ? labels.subtotalNative : "",
+    primaryLabels.subtotalNative,
+    isDual && secondaryLabels ? secondaryLabels.subtotalNative : "",
     totalLabelX,
     y,
     loadedFonts,
@@ -703,8 +870,8 @@ export async function downloadBillPdf(
     y += 6;
     drawInlineBilingualLabel(
       doc,
-      "GST (18%)",
-      isDual ? labels.gstNative : "",
+      primaryLabels.gstNative,
+      isDual && secondaryLabels ? secondaryLabels.gstNative : "",
       totalLabelX,
       y,
       loadedFonts,
@@ -721,8 +888,8 @@ export async function downloadBillPdf(
   doc.setTextColor(4, 120, 87);
   drawInlineBilingualLabel(
     doc,
-    "Grand Total",
-    isDual ? labels.grandTotalNative : "",
+    primaryLabels.grandTotalNative,
+    isDual && secondaryLabels ? secondaryLabels.grandTotalNative : "",
     totalLabelX,
     y + 1,
     loadedFonts,
@@ -740,8 +907,8 @@ export async function downloadBillPdf(
     doc.setTextColor(180, 83, 9);
     drawInlineBilingualLabel(
       doc,
-      `Advance (${bill.advancePct}%)`,
-      isDual ? labels.advanceNative : "",
+      `${primaryLabels.advanceNative} (${bill.advancePct}%)`,
+      isDual && secondaryLabels ? secondaryLabels.advanceNative : "",
       totalLabelX,
       y,
       loadedFonts,
@@ -760,8 +927,8 @@ export async function downloadBillPdf(
     doc.setTextColor(5, 150, 105);
     drawInlineBilingualLabel(
       doc,
-      "Paid",
-      isDual ? labels.paidNative : "",
+      primaryLabels.paidNative,
+      isDual && secondaryLabels ? secondaryLabels.paidNative : "",
       totalLabelX,
       y,
       loadedFonts,
@@ -776,8 +943,8 @@ export async function downloadBillPdf(
     doc.setTextColor(185, 28, 28);
     drawInlineBilingualLabel(
       doc,
-      "Balance Due",
-      isDual ? labels.balanceDueNative : "",
+      primaryLabels.balanceDueNative,
+      isDual && secondaryLabels ? secondaryLabels.balanceDueNative : "",
       totalLabelX,
       y,
       loadedFonts,
@@ -829,8 +996,8 @@ export async function downloadBillPdf(
   doc.setTextColor(4, 120, 87);
   drawInlineBilingualLabel(
     doc,
-    `Payable Now: ${payableNow}`,
-    isDual ? labels.payableNowNative : "",
+    `${primaryLabels.payableNowNative}: ${payableNow}`,
+    isDual && secondaryLabels ? secondaryLabels.payableNowNative : "",
     58,
     qrY + 31,
     loadedFonts,
@@ -855,20 +1022,30 @@ export async function downloadBillPdf(
 
   // Estimate validity note + viral footer
   if (bill.docType === "Estimate") {
-    doc.setFont("helvetica", "italic");
     doc.setFontSize(8);
-    doc.setTextColor(120, 53, 15);
-    doc.text(
-      "Note: Estimate valid for 7 days. Material rates subject to market change.",
+    drawSafePdfText(
+      doc,
+      primaryLabels.estimateValidityNative,
       pageWidth / 2,
       279.5,
-      { align: "center" }
+      loadedFonts,
+      {
+        align: "center",
+        fontSizePt: 8,
+        weight: "normal",
+        color: "#78350F",
+        maxWidthMm: 175,
+      }
     );
-    if (isDual && labels.estimateValidityNative) {
+    if (
+      isDual &&
+      secondaryLabels?.estimateValidityNative &&
+      secondaryLabels.estimateValidityNative !== primaryLabels.estimateValidityNative
+    ) {
       doc.setFontSize(7.2);
       drawSafePdfText(
         doc,
-        labels.estimateValidityNative,
+        secondaryLabels.estimateValidityNative,
         pageWidth / 2,
         284.5,
         loadedFonts,
@@ -1044,6 +1221,31 @@ export function decodePortableBillParam(encoded: string): Bill | null {
   } catch {
     return null;
   }
+}
+
+export function buildVerifyPath(
+  billOrId: Bill | string,
+  options?: {
+    fromTab?: "create" | "khata" | "bot";
+    activeBillId?: string | null;
+  }
+): string {
+  const id = typeof billOrId === "string" ? billOrId : billOrId.id;
+  const params = new URLSearchParams();
+  if (options?.fromTab) {
+    params.set("from", options.fromTab);
+  }
+  if (options?.activeBillId) {
+    params.set("billId", options.activeBillId);
+  }
+  if (typeof billOrId !== "string") {
+    const encoded = encodePortableBillParam(billOrId);
+    if (encoded) {
+      params.set("d", encoded);
+    }
+  }
+  const qs = params.toString();
+  return `/verify/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`;
 }
 
 export function buildWhatsAppShareUrl(

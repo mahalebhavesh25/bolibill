@@ -6,6 +6,7 @@ import Link from "next/link";
 interface DesktopPerspectiveBarProps {
   surface: "contractor" | "customer";
   verifyBillId?: string | null;
+  contractorHref?: string;
   engineMode:
     | "local-zero-key"
     | "gemini-cloud"
@@ -18,6 +19,7 @@ interface DesktopPerspectiveBarProps {
 export default function DesktopPerspectiveBar({
   surface,
   verifyBillId,
+  contractorHref = "/",
   engineMode,
   engineLabel,
   onOpenVerify,
@@ -63,7 +65,7 @@ export default function DesktopPerspectiveBar({
               </span>
             ) : (
               <Link
-                href="/"
+                href={contractorHref}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"
               >
                 📱 Contractor App

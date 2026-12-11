@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getConfiguredApiKey } from "@/lib/env";
 import { fromPaise, toPaise } from "@/lib/integrity";
 import { listBillsFromLedger, type LedgerBillRow } from "@/lib/ledgerService";
-import type { CustomerRecord } from "@/lib/types";
+import { normalizeTargetLanguage } from "@/lib/translateBridge";
+import type { CustomerRecord, TargetLanguage } from "@/lib/types";
 import {
   detectLedgerIntent,
   disambiguateCustomerMatches,
@@ -113,15 +114,151 @@ Rules:
   return null;
 }
 
+function formatKhataAnswer(
+  kind:
+    | "daily_sale"
+    | "pending_summary"
+    | "no_pending"
+    | "top_debtors"
+    | "reminder_not_found"
+    | "reminder_ready"
+    | "payment_multi"
+    | "payment_recording"
+    | "balance_multi"
+    | "balance_single"
+    | "not_found",
+  lang: TargetLanguage,
+  v: {
+    amount?: string;
+    count?: number;
+    summary?: string;
+    name?: string;
+    hint?: string;
+    mode?: string;
+  } = {}
+): string {
+  const amt = v.amount || "0";
+  const cnt = v.count ?? 0;
+  switch (kind) {
+    case "daily_sale":
+      return lang === "en"
+        ? `Today's total sale: ₹${amt}`
+        : lang === "mr"
+          ? `आजची एकूण विक्री: ₹${amt}`
+          : lang === "kn"
+            ? `ಇಂದಿನ ಒಟ್ಟು ಮಾರಾಟ: ₹${amt}`
+            : lang === "ta"
+              ? `இன்றைய மொத்த விற்பனை: ₹${amt}`
+              : `Aaj ki kul sale: ₹${amt}`;
+    case "pending_summary":
+      return lang === "en"
+        ? `Total pending dues: ₹${amt} (${cnt} bills)`
+        : lang === "mr"
+          ? `एकूण येणे बाकी: ₹${amt} (${cnt} बिले)`
+          : lang === "kn"
+            ? `ಒಟ್ಟು ಬಾಕಿ ಮೊತ್ತ: ₹${amt} (${cnt} ಬಿಲ್‌ಗಳು)`
+            : lang === "ta"
+              ? `மொத்த பாக்கி தொகை: ₹${amt} (${cnt} பில்கள்)`
+              : `Kul pending udhaar: ₹${amt} (${cnt} bills)`;
+    case "no_pending":
+      return lang === "en"
+        ? "Zero pending dues — all accounts settled."
+        : lang === "mr"
+          ? "कोणतीही उधारी बाकी नाही — सर्व हिशोब पूर्ण आहे."
+          : lang === "kn"
+            ? "ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲ — ಎಲ್ಲಾ ಲೆಕ್ಕ ಪೂರ್ಣವಾಗಿದೆ."
+            : lang === "ta"
+              ? "எந்த பாக்கியும் இல்லை — அனைத்தும் முடிந்தது."
+              : "Koi pending udhaar nahi hai — sab clear hai.";
+    case "top_debtors":
+      return lang === "en"
+        ? `Highest dues: ${v.summary}`
+        : lang === "mr"
+          ? `सर्वाधिक बाकी: ${v.summary}`
+          : lang === "kn"
+            ? `ಅತಿ ಹೆಚ್ಚು ಬಾಕಿ: ${v.summary}`
+            : lang === "ta"
+              ? `அதிக பாக்கி: ${v.summary}`
+              : `Sabse zyada baaki: ${v.summary}`;
+    case "reminder_not_found":
+      return lang === "en"
+        ? `No pending dues found for ${v.hint}.`
+        : lang === "mr"
+          ? `${v.hint} यांच्याकडे कोणतीही बाकी नाही.`
+          : lang === "kn"
+            ? `${v.hint} ಅವರಲ್ಲಿ ಬಾಕಿ ಕಂಡುಬಂದಿಲ್ಲ.`
+            : lang === "ta"
+              ? `${v.hint} மீது பாக்கி எதுவும் இல்லை.`
+              : `${v.hint} par koi pending udhaar nahi mila.`;
+    case "reminder_ready":
+      return lang === "en"
+        ? `Reminder ready for ${v.name} (₹${amt}).`
+        : lang === "mr"
+          ? `${v.name} यांच्यासाठी रिमाइंडर तयार (₹${amt}).`
+          : lang === "kn"
+            ? `${v.name} ಅವರಿಗೆ ಜ್ಞಾಪನೆ ಸಿದ್ಧ (₹${amt}).`
+            : lang === "ta"
+              ? `${v.name} க்கு நினைவூட்டல் தயார் (₹${amt}).`
+              : `Reminder ready for ${v.name} (₹${amt}).`;
+    case "payment_multi":
+      return lang === "mr"
+        ? `"${v.hint}" साठी एकापेक्षा जास्त ग्राहक आहेत. ₹${amt} (${v.mode}) नोंदवण्यासाठी निवडा:`
+        : lang === "kn"
+          ? `"${v.hint}" ಹೆಸರಿಗೆ ಹಲವು ಗ್ರಾಹಕರಿದ್ದಾರೆ. ₹${amt} (${v.mode}) ದಾಖಲಿಸಲು ಆಯ್ಕೆಮಾಡಿ:`
+          : lang === "ta"
+            ? `"${v.hint}" க்கு பல வாடிக்கையாளர்கள் உள்ளனர். ₹${amt} (${v.mode}) பதிவு செய்ய தேர்ந்தெடுக்கவும்:`
+            : `Multiple customers match "${v.hint}". Select below to record ₹${amt} (${v.mode}):`;
+    case "payment_recording":
+      return lang === "mr"
+        ? `${v.name} साठी ₹${amt} (${v.mode}) नोंदवत आहोत...`
+        : lang === "kn"
+          ? `${v.name} ಗೆ ₹${amt} (${v.mode}) ದಾಖಲಿಸಲಾಗುತ್ತಿದೆ...`
+          : lang === "ta"
+            ? `${v.name} க்கு ₹${amt} (${v.mode}) பதிவு செய்கிறது...`
+            : `Recording ₹${amt} (${v.mode}) for ${v.name}...`;
+    case "balance_multi":
+      return lang === "mr"
+        ? `"${v.hint}" साठी अनेक ग्राहक जुळले. खालील निवडा:`
+        : lang === "kn"
+          ? `"${v.hint}" ಗೆ ಹಲವು ಗ್ರಾಹಕರು ಹೊಂದಾಣಿಕೆಯಾದರು. ಕೆಳಗೆ ಆಯ್ಕೆಮಾಡಿ:`
+          : lang === "ta"
+            ? `"${v.hint}" க்கு பல வாடிக்கையாளர்கள் பொருந்தினர். கீழே தேர்ந்தெடுக்கவும்:`
+            : `Multiple customers match "${v.hint}". Select below:`;
+    case "balance_single":
+      return lang === "en"
+        ? `${v.name}: ₹${amt} due (${cnt} ${cnt === 1 ? "bill" : "bills"})`
+        : lang === "mr"
+          ? `${v.name}: ₹${amt} बाकी (${cnt} बिले)`
+          : lang === "kn"
+            ? `${v.name}: ₹${amt} ಬಾಕಿ (${cnt} ಬಿಲ್)`
+            : lang === "ta"
+              ? `${v.name}: ₹${amt} பாக்கி (${cnt} பில்)`
+              : `${v.name}: ₹${amt} baaki (${cnt} ${cnt === 1 ? "bill" : "bills"})`;
+    case "not_found":
+    default:
+      return lang === "mr"
+        ? `"${v.hint}" नावाचा ग्राहक खात्यात सापडला नाही.`
+        : lang === "kn"
+          ? `"${v.hint}" ಹೆಸರಿನ ಗ್ರಾಹಕರು ಖಾತಾದಲ್ಲಿ ಕಂಡುಬಂದಿಲ್ಲ.`
+          : lang === "ta"
+            ? `"${v.hint}" என்ற வாடிக்கையாளர் கணக்கில் இல்லை.`
+            : `No saved customer found matching "${v.hint}".`;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       query?: string;
       customers?: CustomerSummaryInput[];
       bills?: LedgerBillRow[];
+      responseLang?: TargetLanguage | string;
     };
 
     const query = String(body.query || "").trim();
+    const responseLang: TargetLanguage = body.responseLang
+      ? normalizeTargetLanguage(body.responseLang)
+      : "hi";
     if (!query) {
       return NextResponse.json(
         { error: "Query text is required." },
@@ -202,7 +339,9 @@ export async function POST(req: NextRequest) {
           ok: true,
           mode,
           intent: "daily_sale",
-          answer: `Aaj ki kul sale: ₹${fromPaise(todayTotalPaise).toLocaleString("en-IN")}`,
+          answer: formatKhataAnswer("daily_sale", responseLang, {
+            amount: fromPaise(todayTotalPaise).toLocaleString("en-IN"),
+          }),
           matchedCustomerIds: [],
           needsDisambiguation: false,
           disambiguationOptions: [],
@@ -221,7 +360,10 @@ export async function POST(req: NextRequest) {
           ok: true,
           mode,
           intent: "pending_summary",
-          answer: `Kul pending udhaar: ₹${fromPaise(totalReceivablePaise).toLocaleString("en-IN")} (${openBills.length} bills)`,
+          answer: formatKhataAnswer("pending_summary", responseLang, {
+            amount: fromPaise(totalReceivablePaise).toLocaleString("en-IN"),
+            count: openBills.length,
+          }),
           matchedCustomerIds: openBills.map((b) => b.customerId),
           needsDisambiguation: false,
           disambiguationOptions: [],
@@ -241,7 +383,7 @@ export async function POST(req: NextRequest) {
             ok: true,
             mode,
             intent: "top_debtors",
-            answer: "Koi pending udhaar nahi hai — sab clear hai.",
+            answer: formatKhataAnswer("no_pending", responseLang),
             matchedCustomerIds: [],
             needsDisambiguation: false,
             disambiguationOptions: [],
@@ -258,7 +400,9 @@ export async function POST(req: NextRequest) {
           ok: true,
           mode,
           intent: "top_debtors",
-          answer: `Sabse zyada baaki: ${summaryParts.join(", ")}`,
+          answer: formatKhataAnswer("top_debtors", responseLang, {
+            summary: summaryParts.join(", "),
+          }),
           matchedCustomerIds: debtors.map((d) => d.customerId),
           needsDisambiguation: false,
           disambiguationOptions: [],
@@ -302,8 +446,10 @@ export async function POST(req: NextRequest) {
       if (!targetBill) {
         const msg =
           resolvedMatches.length === 0 && searchHint !== query
-            ? `${searchHint} par koi pending udhaar nahi mila.`
-            : "Koi pending udhaar nahi hai — sab clear hai.";
+            ? formatKhataAnswer("reminder_not_found", responseLang, {
+                hint: searchHint,
+              })
+            : formatKhataAnswer("no_pending", responseLang);
         return NextResponse.json(
           {
             ok: true,
@@ -326,7 +472,10 @@ export async function POST(req: NextRequest) {
           ok: true,
           mode,
           intent: "send_reminder",
-          answer: `Reminder ready for ${targetBill.customerName} (₹${dueStr}).`,
+          answer: formatKhataAnswer("reminder_ready", responseLang, {
+            name: targetBill.customerName,
+            amount: dueStr,
+          }),
           matchedCustomerIds: [targetBill.customerId],
           reminderBillId: targetBill.id,
           needsDisambiguation: false,
@@ -354,7 +503,11 @@ export async function POST(req: NextRequest) {
             ok: true,
             mode,
             intent: "record_payment",
-            answer: `Multiple customers match "${searchHint}". Select below to record ₹${amountRupees.toLocaleString("en-IN")} (${paymentMode}):`,
+            answer: formatKhataAnswer("payment_multi", responseLang, {
+              hint: searchHint,
+              amount: amountRupees.toLocaleString("en-IN"),
+              mode: paymentMode,
+            }),
             matchedCustomerIds: resolvedMatches.map((m) => m.id),
             needsDisambiguation: true,
             disambiguationOptions: resolvedMatches,
@@ -377,7 +530,11 @@ export async function POST(req: NextRequest) {
             ok: true,
             mode,
             intent: "record_payment",
-            answer: `Recording ₹${amountRupees.toLocaleString("en-IN")} (${paymentMode}) for ${resolvedMatches[0].name}...`,
+            answer: formatKhataAnswer("payment_recording", responseLang, {
+              name: resolvedMatches[0].name,
+              amount: amountRupees.toLocaleString("en-IN"),
+              mode: paymentMode,
+            }),
             matchedCustomerIds: [resolvedMatches[0].id],
             needsDisambiguation: false,
             disambiguationOptions: [],
@@ -399,7 +556,9 @@ export async function POST(req: NextRequest) {
           ok: true,
           mode,
           intent: "customer_balance",
-          answer: `Multiple customers match "${searchHint}". Select below:`,
+          answer: formatKhataAnswer("balance_multi", responseLang, {
+            hint: searchHint,
+          }),
           matchedCustomerIds: resolvedMatches.map((m) => m.id),
           needsDisambiguation: true,
           disambiguationOptions: resolvedMatches,
@@ -411,13 +570,16 @@ export async function POST(req: NextRequest) {
     if (resolvedMatches.length === 1) {
       const hit = customersMap.get(resolvedMatches[0].id);
       if (hit) {
-        const billWord = hit.billCount === 1 ? "bill" : "bills";
         return NextResponse.json(
           {
             ok: true,
             mode,
             intent: "customer_balance",
-            answer: `${hit.customerName}: ₹${fromPaise(hit.runningBalancePaise).toLocaleString("en-IN")} baaki (${hit.billCount} ${billWord})`,
+            answer: formatKhataAnswer("balance_single", responseLang, {
+              name: hit.customerName,
+              amount: fromPaise(hit.runningBalancePaise).toLocaleString("en-IN"),
+              count: hit.billCount,
+            }),
             matchedCustomerIds: [hit.customerId],
             needsDisambiguation: false,
             disambiguationOptions: [],
@@ -432,7 +594,9 @@ export async function POST(req: NextRequest) {
         ok: true,
         mode,
         intent: "customer_balance",
-        answer: `No saved customer found matching "${searchHint}".`,
+        answer: formatKhataAnswer("not_found", responseLang, {
+          hint: searchHint,
+        }),
         matchedCustomerIds: [],
         needsDisambiguation: false,
         disambiguationOptions: [],

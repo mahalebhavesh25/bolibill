@@ -91,6 +91,7 @@ interface SpeechRecognitionLike {
 export interface UseVoiceCaptureOptions {
   voiceEngine: "local-zero-key" | "sarvam-cloud";
   locale?: VoiceLocaleOption | BillLanguage | "hi-IN";
+  fallbackLocale?: BillLanguage | "mr-IN" | "kn-IN" | "ta-IN";
   continuous?: boolean;
   withRms?: boolean;
   silenceTimeoutMs?: number;
@@ -123,6 +124,7 @@ export function useVoiceCapture(
 
   const voiceEngineRef = useRef(options.voiceEngine);
   const localeRef = useRef(options.locale ?? "auto");
+  const fallbackLocaleRef = useRef(options.fallbackLocale ?? "hi-IN");
   const onTranscriptRef = useRef(options.onTranscript);
   const onInterimRef = useRef(options.onInterim);
   const onErrorRef = useRef(options.onError);
@@ -130,6 +132,7 @@ export function useVoiceCapture(
   useEffect(() => {
     voiceEngineRef.current = options.voiceEngine;
     localeRef.current = options.locale ?? "auto";
+    fallbackLocaleRef.current = options.fallbackLocale ?? "hi-IN";
     onTranscriptRef.current = options.onTranscript;
     onInterimRef.current = options.onInterim;
     onErrorRef.current = options.onError;
@@ -311,7 +314,7 @@ export function useVoiceCapture(
     try {
       const recognition = new SpeechRecCtor();
       const loc = localeRef.current;
-      recognition.lang = !loc || loc === "auto" ? "hi-IN" : loc;
+      recognition.lang = !loc || loc === "auto" ? fallbackLocaleRef.current : loc;
       // Avoid Android Chrome silent continuous-mode hangs
       recognition.continuous = isMobileBrowser()
         ? false
