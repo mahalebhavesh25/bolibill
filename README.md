@@ -84,3 +84,7 @@ npm test         # Runs 60+ Vitest tests across parser, integrity, rate-memory, 
 npm run build    # Production Next.js build
 npm run dev      # Starts dev server on http://localhost:3000
 ```
+
+## Persistence & Deployment Notes
+- **Docker / Single-Node (`docker compose up --build`)**: Embedded `node:sqlite` persists all 8 tables durably in the named volume (`bolibill_data:/app/data/bolibill.db`) with zero `.env` keys required.
+- **Vercel Serverless (`/tmp` Continuity Fallback)**: Because serverless containers use isolated ephemeral `/tmp/bolibill.db` files, BoliBill attaches portable `?d=` base64url snapshots on `/verify/[billId]` links, caches bills in browser `localStorage` (`POST /api/bills/sync` on load), and hydrates cold containers idempotently via `billSnapshot` / `parentBillSnapshot` on `/api/bills`, `/api/bills/[id]`, `/approve`, `/dispute`, `/payment`, `/nudges/dispatch`, and `/sandbox/simulate`. Cross-device remote state on Vercel remains ephemeral across `/tmp` recycles unless hosted on a persistent container/volume.

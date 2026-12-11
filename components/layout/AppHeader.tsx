@@ -14,6 +14,7 @@ interface AppHeaderProps {
     | "sarvam-gemini-cloud";
   voiceEngine: "local-zero-key" | "sarvam-cloud";
   verifyBillId?: string | null;
+  verifyHref?: string | null;
   readbackText: string;
   readbackLanguage: "hi-IN" | "en-IN";
   isMuted: boolean;
@@ -31,6 +32,7 @@ export default function AppHeader({
   engineMode,
   voiceEngine,
   verifyBillId,
+  verifyHref,
   readbackText,
   readbackLanguage,
   isMuted,
@@ -154,7 +156,7 @@ export default function AppHeader({
 
               {verifyBillId && (
                 <Link
-                  href={`/verify/${encodeURIComponent(verifyBillId)}`}
+                  href={verifyHref || `/verify/${encodeURIComponent(verifyBillId)}`}
                   onClick={() => setMenuOpen(false)}
                   className="w-full px-4 py-3 text-left hover:bg-slate-50 flex items-center justify-between font-bold text-blue-800 border-t border-slate-100"
                 >

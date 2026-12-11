@@ -21,7 +21,9 @@ import {
   getShortLanguageLabel,
   parseVoiceBill,
 } from "@/lib/voiceParser";
-import { normalizeTargetLanguage } from "@/lib/translateBridge";
+import { ledgerRowToClientBill } from "@/lib/clientMappers";
+import { encodePortableBillParam } from "@/lib/exportHelpers";
+import { useVoiceCapture } from "@/lib/useVoiceCapture";
 import { fromPaise } from "@/lib/paise";
 import {
   DEFAULT_PROFILE,
@@ -46,28 +48,6 @@ import AppHeader from "@/components/layout/AppHeader";
 import DesktopPerspectiveBar from "@/components/layout/DesktopPerspectiveBar";
 import WorkspaceSheets from "@/components/layout/WorkspaceSheets";
 import Toast from "@/components/ui/Toast";
-
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: {
-    length: number;
-    [index: number]: {
-      isFinal: boolean;
-      [subIndex: number]: { transcript: string };
-    };
-  };
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
 
 export default function BoliBillHomePage() {
   const router = useRouter();
@@ -128,21 +108,6 @@ export default function BoliBillHomePage() {
   const [undoSnapshot, setUndoSnapshot] = useState<Bill | null>(null);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const toastTimerRef = useRef<number | null>(null);
-
-  // Live Hero Mic capture state (accessible from any tab)
-  const [isListening, setIsListening] = useState(false);
-  const [liveTranscript, setLiveTranscript] = useState("");
-  const [micError, setMicError] = useState<string | null>(null);
-  const [rmsBars, setRmsBars] = useState<number[]>([26, 48, 72, 46, 28]);
-
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const finalTranscriptRef = useRef("");
-  const interimTranscriptRef = useRef("");
-  const committedRef = useRef(false);
-  const animTimerRef = useRef<number | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   const showToast = useCallback(
     (msg: string, snapshot?: Bill | null) => {
@@ -230,21 +195,6 @@ export default function BoliBillHomePage() {
     }
   }, []);
 
-  const cleanupAudio = useCallback(() => {
-    if (animTimerRef.current) {
-      window.clearInterval(animTimerRef.current);
-      animTimerRef.current = null;
-    }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      mediaStreamRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-  }, []);
-
   useEffect(() => {
     const localProf = loadProfile();
     setProfile(localProf);
@@ -278,6 +228,20 @@ export default function BoliBillHomePage() {
     const seeded = seedInitialBillsIfEmpty();
     setBills(seeded);
     setLedgerPendingCount(seeded.filter((b) => b.status !== "Paid").length);
+
+    if (seeded.length > 0) {
+      fetch("/api/bills/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bills: seeded }),
+      })
+        .catch(() => {})
+        .finally(() => {
+          void refreshCountsFromApi();
+        });
+    } else {
+      void refreshCountsFromApi();
+    }
 
     fetch("/api/health")
       .then((res) => res.json())
@@ -317,13 +281,10 @@ export default function BoliBillHomePage() {
         setEngineLabel("Local Voice · Zero-Key");
       });
 
-    void refreshCountsFromApi();
-
     return () => {
-      cleanupAudio();
       stopSpeaking();
     };
-  }, [cleanupAudio, refreshCountsFromApi]);
+  }, [refreshCountsFromApi]);
 
   const triggerReadback = useCallback(
     (text: string, lang: BillLanguage, forcePlay = false) => {
@@ -430,6 +391,23 @@ export default function BoliBillHomePage() {
           return;
         }
 
+        if (intent.type === "top_debtors") {
+          const res = await fetch("/api/ledger/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: transcript, bills: dbBills }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { answer?: string };
+            const msg = data.answer || "Kul udhaar check complete.";
+            setLedgerVoiceBanner(msg);
+            triggerReadback(msg, "hi-IN", true);
+          } else {
+            showToast("Could not load top debtors summary.");
+          }
+          return;
+        }
+
         if (intent.type === "pending_summary") {
           const res = await fetch("/api/ledger/briefing?lang=hi-en");
           if (res.ok) {
@@ -486,6 +464,7 @@ export default function BoliBillHomePage() {
               tone: "gentle",
               preview: false,
               force: true,
+              billSnapshot: ledgerRowToClientBill(target),
             }),
           });
           if (nudgeRes.ok) {
@@ -522,20 +501,16 @@ export default function BoliBillHomePage() {
         }
 
         if (intent.type === "customer_balance") {
-          const res = await fetch(
-            `/api/bills?customer=${encodeURIComponent(intent.customerQuery)}`
-          );
+          const res = await fetch("/api/ledger/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: transcript, bills: dbBills }),
+          });
           if (res.ok) {
-            const data = (await res.json()) as {
-              customers?: Array<{
-                customerName: string;
-                runningBalancePaise: number;
-              }>;
-            };
-            const hit = data.customers?.[0];
-            const msg = hit
-              ? `${hit.customerName} par ₹${fromPaise(hit.runningBalancePaise).toLocaleString("en-IN")} baaki hai.`
-              : `${intent.customerQuery} par koi pending bill nahi mila.`;
+            const data = (await res.json()) as { answer?: string };
+            const msg =
+              data.answer ||
+              `${intent.customerQuery} par koi pending bill nahi mila.`;
             setLedgerVoiceBanner(msg);
             triggerReadback(msg, "hi-IN", true);
           } else {
@@ -574,6 +549,7 @@ export default function BoliBillHomePage() {
             body: JSON.stringify({
               amountPaise: intent.amountPaise,
               mode: intent.mode,
+              billSnapshot: ledgerRowToClientBill(target),
             }),
           });
           if (payRes.ok) {
@@ -625,280 +601,27 @@ export default function BoliBillHomePage() {
     [activeBill, presentParsedResult, refreshCountsFromApi, triggerReadback]
   );
 
-  // Voice Recording Pipeline (Hero Mic & Create Tab)
-  const startRmsWaveform = async () => {
-    try {
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.mediaDevices?.getUserMedia
-      ) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { noiseSuppression: true, echoCancellation: true },
-        });
-        mediaStreamRef.current = stream;
-
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext;
-
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          const src = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 64;
-          src.connect(analyser);
-          const samples = new Uint8Array(analyser.fftSize);
-
-          animTimerRef.current = window.setInterval(() => {
-            analyser.getByteTimeDomainData(samples);
-            let sumSquares = 0;
-            for (let i = 0; i < samples.length; i++) {
-              const centered = (samples[i] - 128) / 128;
-              sumSquares += centered * centered;
-            }
-            const rms = Math.sqrt(sumSquares / samples.length);
-            const scaled = Math.min(1, rms * 4.5);
-            const weights = [0.65, 0.9, 1.0, 0.88, 0.62];
-            setRmsBars(
-              weights.map((w, idx) =>
-                Math.max(
-                  20,
-                  Math.min(
-                    96,
-                    Math.round(20 + scaled * 76 * w + (idx % 2) * 4)
-                  )
-                )
-              )
-            );
-          }, 85);
-          return;
-        }
-      }
-    } catch {
-      // fallback waveform
-    }
-
-    animTimerRef.current = window.setInterval(() => {
-      setRmsBars([
-        Math.floor(24 + Math.random() * 44),
-        Math.floor(38 + Math.random() * 52),
-        Math.floor(48 + Math.random() * 48),
-        Math.floor(36 + Math.random() * 52),
-        Math.floor(22 + Math.random() * 44),
-      ]);
-    }, 120);
-  };
-
-  const commitSpokenTranscript = () => {
-    const spoken = (
-      finalTranscriptRef.current || interimTranscriptRef.current
-    ).trim();
-    if (spoken && !committedRef.current) {
-      committedRef.current = true;
-      const detected =
-        voiceLocale === "auto"
-          ? detectTranscriptLanguage(spoken)
-          : normalizeTargetLanguage(voiceLocale);
+  const heroMic = useVoiceCapture({
+    voiceEngine,
+    locale: voiceLocale,
+    continuous: true,
+    withRms: true,
+    onTranscript: (spoken, detected) => {
       void handleTranscriptSubmit(spoken, detected);
-    }
-  };
+    },
+  });
 
   const startVoiceCapture = async () => {
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-      navigator.vibrate(30);
-    }
     setActiveTab("create");
-    setMicError(null);
-    finalTranscriptRef.current = "";
-    interimTranscriptRef.current = "";
-    committedRef.current = false;
-    setLiveTranscript("");
-
-    if (typeof window === "undefined") return;
-
-    if (engineMode === "sarvam-cloud" && typeof MediaRecorder !== "undefined") {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { noiseSuppression: true, echoCancellation: true },
-        });
-        mediaStreamRef.current = stream;
-        const preferredMime =
-          MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-            ? "audio/webm;codecs=opus"
-            : MediaRecorder.isTypeSupported("audio/webm")
-              ? "audio/webm"
-              : "";
-        const chunks: BlobPart[] = [];
-        const recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime })
-          : new MediaRecorder(stream);
-        mediaRecorderRef.current = recorder;
-
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) chunks.push(e.data);
-        };
-        recorder.onstop = async () => {
-          cleanupAudio();
-          setIsListening(false);
-          const mime = (recorder.mimeType || preferredMime || "audio/webm")
-            .split(";")[0]
-            .trim();
-          const blob = new Blob(chunks, { type: mime || "audio/webm" });
-          if (blob.size < 400) {
-            setMicError(
-              "Audio too short — speak 1-2 seconds or use Wispr Flow fallback below."
-            );
-            return;
-          }
-          const form = new FormData();
-          form.append("file", blob, "voice.webm");
-          form.append("language", voiceLocale);
-          try {
-            const res = await fetch("/api/voice", {
-              method: "POST",
-              body: form,
-            });
-            const data = (await res.json()) as {
-              transcript?: string;
-              detectedLang?: TargetLanguage;
-              fallbackReason?: string;
-              detail?: string;
-            };
-            if (data.transcript?.trim()) {
-              setLiveTranscript(data.transcript);
-              const resolvedLang =
-                data.detectedLang ||
-                (voiceLocale === "auto"
-                  ? detectTranscriptLanguage(data.transcript)
-                  : normalizeTargetLanguage(voiceLocale));
-              void handleTranscriptSubmit(data.transcript, resolvedLang);
-            } else {
-              setMicError(
-                data.fallbackReason
-                  ? `${data.fallbackReason}${data.detail ? ` — ${data.detail}` : ""}. Type or use Wispr Flow below.`
-                  : "Audio unclear — speak closer or use Wispr Flow below."
-              );
-            }
-          } catch {
-            setMicError("Network issue — please use Wispr Flow below.");
-          }
-        };
-
-        setIsListening(true);
-        startRmsWaveform().catch(() => {});
-        recorder.start();
-        return;
-      } catch {
-        // fall through to Web SpeechRecognition
-      }
-    }
-
-    const SpeechRecCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => SpeechRecognitionLike;
-        webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-      }
-    ).SpeechRecognition ||
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-        }
-      ).webkitSpeechRecognition;
-
-    if (!SpeechRecCtor) {
-      setMicError(
-        "Browser mic unavailable here — tap a Quick Voice Scenario or open the Wispr Flow drawer below."
-      );
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecCtor();
-      recognition.lang = voiceLocale === "auto" ? "hi-IN" : voiceLocale;
-      recognition.continuous = true;
-      recognition.interimResults = true;
-
-      recognition.onresult = (event: SpeechRecognitionEventLike) => {
-        let finalText = "";
-        let interimText = "";
-        for (let i = 0; i < event.results.length; i++) {
-          const result = event.results[i];
-          const text = result[0]?.transcript || "";
-          if (result.isFinal) finalText += text + " ";
-          else interimText += text + " ";
-        }
-        finalTranscriptRef.current = finalText.trim();
-        interimTranscriptRef.current = `${finalText} ${interimText}`.trim();
-        setLiveTranscript(interimTranscriptRef.current);
-      };
-
-      recognition.onerror = (event: { error: string }) => {
-        cleanupAudio();
-        setIsListening(false);
-        if (
-          event.error === "not-allowed" ||
-          event.error === "service-not-allowed"
-        ) {
-          setMicError(
-            "Mic permission blocked — use Quick Scenarios or Wispr Flow below."
-          );
-        } else if (event.error !== "aborted") {
-          setMicError("Speech not caught clearly — try again.");
-        }
-      };
-
-      recognition.onend = () => {
-        cleanupAudio();
-        setIsListening(false);
-        commitSpokenTranscript();
-      };
-
-      recognitionRef.current = recognition;
-      setIsListening(true);
-      startRmsWaveform().catch(() => {});
-      recognition.start();
-    } catch {
-      cleanupAudio();
-      setIsListening(false);
-      setMicError("Could not start mic — use Quick Scenarios or Wispr Flow below.");
-    }
+    await heroMic.start();
   };
 
   const cancelVoiceCapture = () => {
-    committedRef.current = true;
-    finalTranscriptRef.current = "";
-    interimTranscriptRef.current = "";
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== "inactive"
-    ) {
-      mediaRecorderRef.current.stop();
-    } else {
-      recognitionRef.current?.stop();
-    }
-    cleanupAudio();
-    setIsListening(false);
-    setLiveTranscript("");
+    heroMic.cancel();
   };
 
   const completeVoiceCapture = () => {
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-      navigator.vibrate(30);
-    }
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== "inactive"
-    ) {
-      mediaRecorderRef.current.stop();
-    } else if (recognitionRef.current) {
-      recognitionRef.current.stop();
-    } else {
-      cleanupAudio();
-      setIsListening(false);
-      commitSpokenTranscript();
-    }
+    heroMic.stop();
   };
 
   const handleRunScenario = async (
@@ -946,45 +669,7 @@ export default function BoliBillHomePage() {
   const handleOpenRecentBill = (billId: string) => {
     const row = dbBills.find((b) => b.id === billId);
     if (!row) return;
-    const mapped: Bill = {
-      id: row.id,
-      billNumber: row.id.slice(-6).toUpperCase(),
-      customerId: row.customerId,
-      customerName: row.customerName,
-      docType: row.docType,
-      language: row.customerLang === "en" ? "en-IN" : "hi-IN",
-      customerLang: normalizeTargetLanguage(row.customerLang || "hi"),
-      langSource: row.customerLangExplicit ? "saved" : "detected",
-      items: row.items,
-      gstEnabled: row.gstPaise > 0,
-      subtotal: fromPaise(row.subtotalPaise),
-      gstAmount: fromPaise(row.gstPaise),
-      grandTotal: fromPaise(row.grandTotalPaise),
-      advancePct:
-        row.grandTotalPaise > 0
-          ? Math.round((row.advancePaise * 100) / row.grandTotalPaise)
-          : 0,
-      advanceAmount: fromPaise(row.advancePaise),
-      highValueWarning: fromPaise(row.grandTotalPaise) > 500000,
-      status:
-        row.status === "PAID"
-          ? "Paid"
-          : row.status === "PARTIAL"
-            ? "Partial"
-            : "Pending",
-      version: row.version,
-      parentBillId: row.parentBillId,
-      revisionLabel: row.version > 1 ? `Revised v${row.version}` : undefined,
-      rawTranscript: "",
-      createdAt: row.createdAt,
-      updatedAt: row.createdAt,
-      paidPaise: row.paidPaise,
-      balanceDuePaise: row.balanceDuePaise,
-      sha256Hash: row.sha256Hash,
-      shortSeal: row.shortSeal,
-      approvedAt: row.approvedAt,
-      approvedBy: row.approvedBy,
-    };
+    const mapped = ledgerRowToClientBill(row);
     setActiveBill(mapped);
     setReadbackText(buildReadbackText(mapped));
     setAppliedCorrections([]);
@@ -1064,12 +749,41 @@ export default function BoliBillHomePage() {
         setRefreshTick((t) => t + 1);
         void refreshCountsFromApi();
         if (saved.bill) {
-          return {
+          const updatedBill: Bill = {
             ...confirmedBill,
             id: saved.bill.id,
+            billNumber: saved.bill.billNumber || confirmedBill.billNumber,
+            customerId: saved.bill.customerId || confirmedBill.customerId,
+            customerName: saved.bill.customerName || confirmedBill.customerName,
+            items: saved.bill.items,
+            version: saved.bill.version,
+            subtotalPaise: saved.bill.subtotalPaise,
+            gstPaise: saved.bill.gstPaise,
+            grandTotalPaise: saved.bill.grandTotalPaise,
+            advancePaise: saved.bill.advancePaise,
             sha256Hash: saved.bill.sha256Hash,
             shortSeal: saved.bill.shortSeal,
+            hashVersion: saved.bill.hashVersion,
+            createdAt: saved.bill.createdAt,
+            paidPaise: saved.bill.paidPaise,
+            balanceDuePaise: saved.bill.balanceDuePaise,
+            approvedAt: saved.bill.approvedAt,
+            approvedBy: saved.bill.approvedBy,
+            disputedAt: saved.bill.disputedAt,
+            disputeReason: saved.bill.disputeReason,
+            supersededByBillId: saved.bill.supersededByBillId,
+            status:
+              saved.bill.status === "PAID"
+                ? "Paid"
+                : saved.bill.status === "PARTIAL"
+                  ? "Partial"
+                  : "Pending",
           };
+          setBills(upsertBill(updatedBill));
+          setActiveBill((curr) =>
+            curr && curr.id === confirmedBill.id ? updatedBill : curr
+          );
+          return updatedBill;
         }
       } else {
         const errData = (await res.json().catch(() => ({}))) as {
@@ -1086,12 +800,19 @@ export default function BoliBillHomePage() {
   const handleOpenBuyerVerify = async () => {
     if (activeBill) {
       const saved = await handleConfirmAndPersist(activeBill);
-      const targetId = saved?.id || activeBill.id;
-      router.push(`/verify/${encodeURIComponent(targetId)}`);
+      if (saved === null) return;
+      const targetBill = saved || activeBill;
+      router.push(
+        `/verify/${encodeURIComponent(targetBill.id)}?d=${encodePortableBillParam(targetBill)}`
+      );
       return;
     }
     if (dbBills[0]?.id) {
-      router.push(`/verify/${encodeURIComponent(dbBills[0].id)}`);
+      const cachedBill = ledgerRowToClientBill(dbBills[0]);
+      setBills(upsertBill(cachedBill));
+      router.push(
+        `/verify/${encodeURIComponent(dbBills[0].id)}?d=${encodePortableBillParam(cachedBill)}`
+      );
       return;
     }
     showToast("Create or simulate a bill first to open Buyer /verify page.");
@@ -1137,7 +858,12 @@ export default function BoliBillHomePage() {
     ? disambiguateCustomerMatches(activeBill.customerName, dbCustomers).matches
     : [];
 
-  const verifyTargetId = activeBill?.id || dbBills[0]?.id || null;
+  const verifyTargetBill =
+    activeBill || (dbBills[0] ? ledgerRowToClientBill(dbBills[0]) : null);
+  const verifyTargetId = verifyTargetBill?.id || null;
+  const verifyTargetHref = verifyTargetBill
+    ? `/verify/${encodeURIComponent(verifyTargetBill.id)}?d=${encodePortableBillParam(verifyTargetBill)}`
+    : null;
 
   return (
     <div
@@ -1173,6 +899,7 @@ export default function BoliBillHomePage() {
             engineMode={engineMode}
             voiceEngine={voiceEngine}
             verifyBillId={verifyTargetId}
+            verifyHref={verifyTargetHref}
             readbackText={activeTab === "create" && activeBill ? readbackText : ""}
             readbackLanguage={activeBill?.language || "hi-IN"}
             isMuted={isMuted}
@@ -1237,11 +964,11 @@ export default function BoliBillHomePage() {
                   onCancelVoiceCapture={cancelVoiceCapture}
                   onCompleteVoiceCapture={completeVoiceCapture}
                   recentCustomers={recentCustomers}
-                  isListening={isListening}
-                  liveTranscript={liveTranscript}
-                  micError={micError}
-                  rmsBars={rmsBars}
-                  isParsing={isParsing}
+                  isListening={heroMic.isListening}
+                  liveTranscript={heroMic.liveTranscript}
+                  micError={heroMic.error}
+                  rmsBars={heroMic.rmsBars}
+                  isParsing={isParsing || heroMic.isProcessing}
                   lastDetectedLang={lastDetectedLang}
                   compactMode={Boolean(activeBill)}
                 />
@@ -1250,6 +977,7 @@ export default function BoliBillHomePage() {
                   <VerificationCard
                     bill={activeBill}
                     profile={profile}
+                    voiceEngine={voiceEngine}
                     appliedCorrections={appliedCorrections}
                     customerMatches={customerMatches}
                     lastModifiedItemId={lastModifiedItemId}
@@ -1297,6 +1025,7 @@ export default function BoliBillHomePage() {
             {activeTab === "bot" && (
               <WhatsAppBotTab
                 refreshKey={refreshTick}
+                voiceEngine={voiceEngine}
                 onOpenSimulator={() => setWorkspaceSheet("simulator")}
                 onNotifyToast={(msg) => showToast(msg)}
                 onSandboxMutated={() => {
@@ -1312,10 +1041,10 @@ export default function BoliBillHomePage() {
             activeTab={activeTab}
             onSelectTab={(tab) => setActiveTab(tab)}
             onHeroMicClick={() => {
-              if (isListening) completeVoiceCapture();
+              if (heroMic.isListening) completeVoiceCapture();
               else void startVoiceCapture();
             }}
-            isListening={isListening}
+            isListening={heroMic.isListening}
             hasDues={totalReceivablePaise > 0}
             pendingCount={ledgerPendingCount}
             botCount={botMessageCount}

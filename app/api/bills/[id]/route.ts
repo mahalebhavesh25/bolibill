@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fromPaise } from "@/lib/integrity";
 import {
+  ensureBillSnapshotInLedger,
   getBillDetailFromLedger,
   getBillRowById,
   LedgerConflictError,
@@ -42,10 +43,6 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const existing = getBillRowById(id);
-  if (!existing) {
-    return NextResponse.json({ error: "Bill not found." }, { status: 404 });
-  }
 
   try {
     const body = (await req.json()) as {
@@ -57,7 +54,17 @@ export async function PATCH(
       docType?: DocType;
       preferredLang?: string;
       langOverridden?: boolean;
+      billSnapshot?: Bill;
     };
+
+    let existing = getBillRowById(id);
+    if (!existing && body.billSnapshot && body.billSnapshot.id === id) {
+      ensureBillSnapshotInLedger(body.billSnapshot);
+      existing = getBillRowById(id);
+    }
+    if (!existing) {
+      return NextResponse.json({ error: "Bill not found." }, { status: 404 });
+    }
 
     if (body.langOverridden && body.preferredLang) {
       updateCustomerPreferredLang(

@@ -14,6 +14,7 @@ import { POST as disputePost } from "./bills/[id]/dispute/route";
 import { POST as syncPost } from "./bills/sync/route";
 import { verifyBillIntegrity, verifyHmacSha256 } from "@/lib/integrity";
 import { GET as briefingGet } from "./ledger/briefing/route";
+import { POST as ledgerQueryPost } from "./ledger/query/route";
 import { GET as metricsGet, POST as metricsPost } from "./metrics/route";
 import { GET as profileGet, POST as profilePost } from "./profile/route";
 import { POST as voicePost } from "./voice/route";
@@ -404,6 +405,49 @@ describe("Round 3 Full Backend API & Webhook Integration (Zero-Key & Mocked Clou
     expect(ttsJson.audioBase64).toBe("BASE64_WAV_DATA");
     const ttsBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(ttsBody.model).toBe("bulbul:v4-flash");
+
+    // Verify STT handles empty recording gracefully without hitting upstream
+    const emptyForm = new FormData();
+    emptyForm.append("file", new File([new Uint8Array(10)], "voice.m4a", { type: "audio/mp4" }));
+    emptyForm.append("language", "auto");
+    const emptySttRes = await voicePost(
+      new NextRequest("http://localhost:3000/api/voice", {
+        method: "POST",
+        body: emptyForm,
+      })
+    );
+    expect(emptySttRes.status).toBe(200);
+    const emptySttJson = await emptySttRes.json();
+    expect(emptySttJson.mode).toBe("local-zero-key");
+    expect(emptySttJson.fallbackReason).toContain("Empty");
+
+    // Verify STT accepts mobile audio/mp4 & audio/aac uploads with auto language detection
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          transcript: "Ramesh ji 4 bucket Royale",
+          language_code: "hi-IN",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    const sttForm = new FormData();
+    sttForm.append(
+      "file",
+      new File([new Uint8Array(512)], "voice.m4a", { type: "audio/mp4" })
+    );
+    sttForm.append("language", "auto");
+    const sttRes = await voicePost(
+      new NextRequest("http://localhost:3000/api/voice", {
+        method: "POST",
+        body: sttForm,
+      })
+    );
+    expect(sttRes.status).toBe(200);
+    const sttJson = await sttRes.json();
+    expect(sttJson.mode).toBe("sarvam-cloud");
+    expect(sttJson.transcript).toBe("Ramesh ji 4 bucket Royale");
+    expect(sttJson.detectedLang).toBe("hi");
   });
 
   it("handles AB1 WhatsApp verify challenge, inbound voice/forwarded order, wamid dedupe & APPROVE_FORWARD", async () => {
@@ -931,5 +975,334 @@ describe("Round 3 Full Backend API & Webhook Integration (Zero-Key & Mocked Clou
     expect(verifyHmacSha256(payload, `sha256=${sig}`, "test-secret")).toBe(true);
     expect(verifyHmacSha256(payload, `sha256=${sig}ff`, "test-secret")).toBe(false);
     expect(verifyHmacSha256(payload, null, "test-secret")).toBe(false);
+  });
+
+  it("hydrates an isolated empty SQLite ledger from billSnapshot across /approve, /payment, and /sandbox/simulate", async () => {
+    const createdRes = await billsPost(
+      new NextRequest("http://localhost:3000/api/bills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: "bill_serverless_snap1",
+          transcript:
+            "Suresh Patwari ka estimate banao: Royale 2 bucket 3200 each",
+        }),
+      })
+    );
+    expect(createdRes.status).toBe(200);
+    const { bill: createdBill } = await createdRes.json();
+
+    const snapshotPayload = {
+      id: createdBill.id,
+      billNumber: createdBill.billNumber,
+      customerId: createdBill.customerId,
+      customerName: createdBill.customerName,
+      docType: createdBill.docType,
+      language: "hi-IN",
+      sourceLang: createdBill.sourceLang,
+      items: createdBill.items,
+      gstEnabled: createdBill.gstEnabled,
+      subtotal: createdBill.subtotalPaise / 100,
+      gstAmount: createdBill.gstPaise / 100,
+      grandTotal: createdBill.grandTotalPaise / 100,
+      advancePct: createdBill.advancePct,
+      advanceAmount: createdBill.advancePaise / 100,
+      subtotalPaise: createdBill.subtotalPaise,
+      gstPaise: createdBill.gstPaise,
+      grandTotalPaise: createdBill.grandTotalPaise,
+      advancePaise: createdBill.advancePaise,
+      highValueWarning: false,
+      status: "Pending",
+      version: createdBill.version,
+      rawTranscript: "",
+      createdAt: createdBill.createdAt,
+      updatedAt: createdBill.createdAt,
+      sha256Hash: createdBill.sha256Hash,
+      shortSeal: createdBill.shortSeal,
+      hashVersion: createdBill.hashVersion,
+    };
+
+    // Simulate hitting a fresh isolated serverless SQLite container with zero prior rows
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-a.db");
+
+    const approveRes = await approvePost(
+      new NextRequest(
+        `http://localhost:3000/api/bills/${createdBill.id}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            approvedBy: "Suresh Patwari",
+            billSnapshot: snapshotPayload,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ id: createdBill.id }) }
+    );
+    expect(approveRes.status).toBe(200);
+    const approvedData = await approveRes.json();
+    expect(approvedData.bill.status).toBe("SCOPE_APPROVED");
+    expect(approvedData.bill.approvedBy).toContain("Suresh Patwari");
+
+    // Simulate hitting a second cold serverless container for partial payment & sandbox payment
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-b.db");
+
+    const payRes = await paymentPost(
+      new NextRequest(
+        `http://localhost:3000/api/bills/${createdBill.id}/payment`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountPaise: 300000,
+            mode: "UPI",
+            reference: "UTR_COLD_1",
+            billSnapshot: snapshotPayload,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ id: createdBill.id }) }
+    );
+    expect(payRes.status).toBe(200);
+    const payData = await payRes.json();
+    expect(payData.bill.status).toBe("PARTIAL");
+    expect(payData.bill.balanceDuePaise).toBe(340000);
+
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-c.db");
+
+    const simRes = await sandboxPost(
+      new NextRequest("http://localhost:3000/api/sandbox/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upi_payment_received",
+          billId: createdBill.id,
+          amountPaise: 640000,
+          billSnapshot: snapshotPayload,
+        }),
+      })
+    );
+    expect(simRes.status).toBe(200);
+
+    // Cold container D: PATCH /api/bills/[id] hydrates from billSnapshot
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-d.db");
+
+    const patchRes = await billPatch(
+      new NextRequest(`http://localhost:3000/api/bills/${createdBill.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preferredLang: "kn",
+          langOverridden: true,
+          billSnapshot: snapshotPayload,
+        }),
+      }),
+      { params: Promise.resolve({ id: createdBill.id }) }
+    );
+    expect(patchRes.status).toBe(200);
+    const patchData = await patchRes.json();
+    expect(patchData.bill.id).toBe(createdBill.id);
+
+    // Cold container E: POST /api/nudges/dispatch hydrates from billSnapshot
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-e.db");
+
+    const nudgeColdRes = await nudgePost(
+      new NextRequest("http://localhost:3000/api/nudges/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          billId: createdBill.id,
+          tone: "gentle",
+          targetLang: "mr",
+          preview: true,
+          billSnapshot: snapshotPayload,
+        }),
+      })
+    );
+    expect(nudgeColdRes.status).toBe(200);
+    const nudgeColdData = await nudgeColdRes.json();
+    expect(nudgeColdData.billId).toBe(createdBill.id);
+    expect(nudgeColdData.targetLang).toBe("mr");
+
+    // Cold container F: POST /api/bills Scope v2 hydrates parentBillSnapshot & carries forward paidPaise
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-f.db");
+
+    const paidParentSnapshot = {
+      ...snapshotPayload,
+      paidPaise: 200000,
+      balanceDuePaise: 440000,
+      status: "Partial" as const,
+    };
+    const v2ColdRes = await billsPost(
+      new NextRequest("http://localhost:3000/api/bills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: createdBill.customerName,
+          docType: "Estimate",
+          parentBillId: createdBill.id,
+          parentBillSnapshot: paidParentSnapshot,
+          items: [
+            ...createdBill.items,
+            {
+              id: "item_cold_v2",
+              name: "Birla Putty",
+              qty: 2,
+              unit: "bag",
+              rate: 950,
+              subtotal: 1900,
+              needsReview: false,
+            },
+          ],
+        }),
+      })
+    );
+    expect(v2ColdRes.status).toBe(200);
+    const v2ColdData = await v2ColdRes.json();
+    expect(v2ColdData.bill.version).toBe(2);
+    expect(v2ColdData.bill.paidPaise).toBe(200000);
+    expect(v2ColdData.bill.balanceDuePaise).toBe(630000);
+
+    const v2Detail = await (
+      await billDetailGet(
+        new NextRequest(`http://localhost:3000/api/bills/${v2ColdData.bill.id}`),
+        { params: Promise.resolve({ id: v2ColdData.bill.id }) }
+      )
+    ).json();
+    expect(v2Detail.revisionDiff?.previousVersion).toBe(1);
+    expect(v2Detail.revisionDiff?.deltaPaise).toBe(190000);
+
+    // Cold container G: tampered billSnapshot rejected with 409 INTEGRITY_FAILED
+    resetDbForTests();
+    process.env.BOLIBILL_DB_PATH = path.join(tmpDir, "cold-lambda-g.db");
+
+    const tamperedSnapshot = {
+      ...snapshotPayload,
+      items: [
+        {
+          ...snapshotPayload.items[0],
+          rate: 9999,
+          ratePaise: 999900,
+          subtotal: 19998,
+          subtotalPaise: 1999800,
+        },
+      ],
+    };
+    const tamperedApprove = await approvePost(
+      new NextRequest(
+        `http://localhost:3000/api/bills/${createdBill.id}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            approvedBy: "Tamper Tester",
+            billSnapshot: tamperedSnapshot,
+          }),
+        }
+      ),
+      { params: Promise.resolve({ id: createdBill.id }) }
+    );
+    expect(tamperedApprove.status).toBe(409);
+    const tamperedBody = await tamperedApprove.json();
+    expect(tamperedBody.code).toBe("INTEGRITY_FAILED");
+  });
+
+  it("POST /api/ledger/query resolves Devanagari & AI Khata queries with 0% LLM arithmetic", async () => {
+    await billsPost(
+      new NextRequest("http://localhost:3000/api/bills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: "Ramesh ji ka estimate banao: Royale 2 bucket 3200 each",
+        }),
+      })
+    );
+    const amitCreated = await (
+      await billsPost(
+        new NextRequest("http://localhost:3000/api/bills", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            transcript: "Amit Verma ka invoice banao: Finolex Wire 5 coil 1850 each",
+          }),
+        })
+      )
+    ).json();
+
+    // 1. Zero-key Devanagari query for Ramesh ji
+    const devRes = await ledgerQueryPost(
+      new NextRequest("http://localhost:3000/api/ledger/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "रमेश जी का कितना बाकी है?",
+        }),
+      })
+    );
+    expect(devRes.status).toBe(200);
+    const devData = await devRes.json();
+    expect(devData.mode).toBe("local-zero-key");
+    expect(devData.intent).toBe("customer_balance");
+    expect(devData.matchedCustomerIds).toHaveLength(1);
+    expect(devData.answer).toContain("6,400");
+
+    // 2. Zero-key unlisted Indic customer query ("अमित का कितना बाकी है?")
+    const amitRes = await ledgerQueryPost(
+      new NextRequest("http://localhost:3000/api/ledger/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "अमित का कितना बाकी है?",
+        }),
+      })
+    );
+    const amitData = await amitRes.json();
+    expect(amitData.matchedCustomerIds).toContain(amitCreated.bill.customerId);
+    expect(amitData.answer).toContain("9,250");
+
+    // 3. Mocked Gemini AI search ("Who owes the most?" -> top_debtors computed in TS)
+    process.env.GEMINI_API_KEY = "mock-gemini-khata-key";
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      intent: "top_debtors",
+                      matchedCustomerIds: [],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const aiRes = await ledgerQueryPost(
+      new NextRequest("http://localhost:3000/api/ledger/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "Sabse zyada udhaar kis par hai?",
+        }),
+      })
+    );
+    const aiData = await aiRes.json();
+    expect(aiData.mode).toBe("gemini-cloud");
+    expect(aiData.intent).toBe("top_debtors");
+    expect(aiData.answer).toContain("Amit Verma");
+    expect(aiData.answer).toContain("9,250");
   });
 });

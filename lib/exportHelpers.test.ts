@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { describe, it, expect } from "vitest";
 import QRCode from "qrcode";
 import { jsPDF } from "jspdf";
@@ -6,8 +8,14 @@ import {
   buildVerificationSealData,
   buildWhatsAppShareUrl,
   buildReminderText,
+  decodePortableBillParam,
+  detectPdfScript,
+  downloadBillPdf,
+  encodePortableBillParam,
   formatINR,
   hasDevanagari,
+  hasKannada,
+  hasTamil,
   normalizeIndianPhone,
   toPdfAscii,
 } from "./exportHelpers";
@@ -64,7 +72,7 @@ describe("exportHelpers PDF, UPI QR & WhatsApp integrity", () => {
     expect(decodedGeneric).not.toContain("upi://pay");
     expect(decodedGeneric).toContain("UPI ID: mahalemerchants@upi");
     expect(decodedGeneric).toContain(
-      "Amount Due: Rs. 17,250 (Scan UPI QR in attached PDF)"
+      "Amount Due / अभी देय: Rs. 17,250 (Scan UPI QR in attached PDF)"
     );
     expect(decodedGeneric).toContain(`/verify/${bill.id}`);
 
@@ -106,5 +114,97 @@ describe("exportHelpers PDF, UPI QR & WhatsApp integrity", () => {
     const url = buildWhatsAppShareUrl(bill, DEFAULT_PROFILE);
     const decoded = decodeURIComponent(url.split("text=")[1]);
     expect(decoded).toContain("Royale (रॉयल पेंट)");
+    expect(decoded).toContain(`/verify/${bill.id}?d=`);
+  });
+
+  it("encodes and decodes portable base64url bill snapshots across devices", () => {
+    const { bill } = parseVoiceBill(
+      "रमेश जी ka estimate banao: Royale 3 bucket 3200 each"
+    );
+    const taggedBill = {
+      ...bill,
+      sha256Hash: "abcdef1234567890abcdef1234567890",
+      shortSeal: "ABCDEF123456",
+    };
+    const encoded = encodePortableBillParam(taggedBill);
+    expect(encoded.length).toBeGreaterThan(20);
+    expect(encoded).not.toMatch(/[+/=]/);
+
+    const decoded = decodePortableBillParam(encoded);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.id).toBe(taggedBill.id);
+    expect(decoded?.customerName).toBe(taggedBill.customerName);
+    expect(decoded?.items[0].name).toBe(taggedBill.items[0].name);
+    expect(decoded?.sha256Hash).toBe(taggedBill.sha256Hash);
+    expect(decodePortableBillParam("not-valid-base64!!!")).toBeNull();
+  });
+
+  it("supports customer language in WhatsApp share, regional script detection, and multi-script jsPDF registration", async () => {
+    expect(hasKannada("ಏಷ್ಯನ್ ಪೇಂಟ್ಸ್")).toBe(true);
+    expect(hasTamil("ஏசியன் பெயிண்ட்ஸ்")).toBe(true);
+    expect(detectPdfScript("अंदाजपत्रक")).toBe("devanagari");
+    expect(detectPdfScript("ಅಂದಾಜು ಪಟ್ಟಿ")).toBe("kannada");
+    expect(detectPdfScript("மதிப்பீடு")).toBe("tamil");
+    expect(detectPdfScript("Estimate")).toBeNull();
+
+    const { bill } = parseVoiceBill(
+      "Kiran ji ka estimate banao: Royale 2 bucket 3200 each"
+    );
+
+    const mrUrl = buildWhatsAppShareUrl(
+      { ...bill, customerLang: "mr" },
+      DEFAULT_PROFILE
+    );
+    const mrText = decodeURIComponent(mrUrl.split("text=")[1]);
+    expect(mrText).toContain("Estimate / अंदाजपत्रक");
+    expect(mrText).toContain("Grand Total / एकूण रक्कम");
+    expect(mrText).not.toContain("Anumaan");
+
+    const knUrl = buildWhatsAppShareUrl(
+      { ...bill, customerLang: "kn" },
+      DEFAULT_PROFILE
+    );
+    const knText = decodeURIComponent(knUrl.split("text=")[1]);
+    expect(knText).toContain("Estimate / ಅಂದಾಜು ಪಟ್ಟಿ");
+    expect(knText).toContain("Grand Total / ಒಟ್ಟು ಮೊತ್ತ");
+
+    const taUrl = buildWhatsAppShareUrl(
+      { ...bill, customerLang: "ta" },
+      DEFAULT_PROFILE
+    );
+    const taText = decodeURIComponent(taUrl.split("text=")[1]);
+    expect(taText).toContain("Estimate / மதிப்பீடு");
+    expect(taText).toContain("Subtotal / கூட்டுத்தொகை");
+
+    const enUrl = buildWhatsAppShareUrl(
+      { ...bill, customerLang: "en" },
+      DEFAULT_PROFILE
+    );
+    const enText = decodeURIComponent(enUrl.split("text=")[1]);
+    expect(enText).toContain("ESTIMATE *#");
+    expect(enText).not.toContain("Anumaan");
+
+    // Verify all 3 regional TTF fonts exist in public/fonts and register cleanly in jsPDF
+    for (const fontName of [
+      "NotoSansDevanagari-Regular.ttf",
+      "NotoSansKannada-Regular.ttf",
+      "NotoSansTamil-Regular.ttf",
+    ]) {
+      const fontPath = path.join(process.cwd(), "public", "fonts", fontName);
+      const buf = fs.readFileSync(fontPath);
+      expect(buf.byteLength).toBeGreaterThan(50000);
+      const doc = new jsPDF();
+      doc.addFileToVFS(fontName, buf.toString("base64"));
+      doc.addFont(fontName, fontName.replace("-Regular.ttf", ""), "normal");
+    }
+
+    for (const lang of ["en", "hi", "mr", "kn", "ta"] as const) {
+      const generatedDoc = await downloadBillPdf(
+        { ...bill, customerLang: lang },
+        DEFAULT_PROFILE,
+        { dualLanguage: lang !== "en", customerLang: lang, dryRun: true }
+      );
+      expect(generatedDoc.output("arraybuffer").byteLength).toBeGreaterThan(1000);
+    }
   });
 });

@@ -596,6 +596,143 @@ export async function translateBillContent(
   };
 }
 
+export interface BilingualBillLabels {
+  lang: TargetLanguage;
+  languageName: string;
+  estimateNative: string;
+  invoiceNative: string;
+  estimateHeader: string;
+  invoiceHeader: string;
+  customerNative: string;
+  colItemNative: string;
+  colQtyNative: string;
+  colRateNative: string;
+  colAmountNative: string;
+  subtotalNative: string;
+  gstNative: string;
+  grandTotalNative: string;
+  advanceNative: string;
+  paidNative: string;
+  balanceDueNative: string;
+  payableNowNative: string;
+  estimateValidityNative: string;
+}
+
+const BILINGUAL_LABEL_PACKS: Record<TargetLanguage, BilingualBillLabels> = {
+  en: {
+    lang: "en",
+    languageName: "English",
+    estimateNative: "",
+    invoiceNative: "",
+    estimateHeader: "ESTIMATE",
+    invoiceHeader: "INVOICE",
+    customerNative: "",
+    colItemNative: "",
+    colQtyNative: "",
+    colRateNative: "",
+    colAmountNative: "",
+    subtotalNative: "",
+    gstNative: "",
+    grandTotalNative: "",
+    advanceNative: "",
+    paidNative: "",
+    balanceDueNative: "",
+    payableNowNative: "",
+    estimateValidityNative: "",
+  },
+  hi: {
+    lang: "hi",
+    languageName: "हिन्दी (Hindi)",
+    estimateNative: "अनुमान",
+    invoiceNative: "पक्का बिल",
+    estimateHeader: "Estimate / अनुमान",
+    invoiceHeader: "Invoice / पक्का बिल",
+    customerNative: "ग्राहक",
+    colItemNative: "सामान",
+    colQtyNative: "मात्रा",
+    colRateNative: "दर",
+    colAmountNative: "राशि",
+    subtotalNative: "जोड़",
+    gstNative: "जीएसटी",
+    grandTotalNative: "कुल राशि",
+    advanceNative: "अग्रिम",
+    paidNative: "जमा",
+    balanceDueNative: "बाकी",
+    payableNowNative: "अभी देय",
+    estimateValidityNative: "नोट: यह अनुमान 7 दिनों के लिए वैध है। बाजार भाव के अनुसार दर बदल सकती है।",
+  },
+  mr: {
+    lang: "mr",
+    languageName: "मराठी (Marathi)",
+    estimateNative: "अंदाजपत्रक",
+    invoiceNative: "पक्के बिल",
+    estimateHeader: "Estimate / अंदाजपत्रक",
+    invoiceHeader: "Invoice / पक्के बिल",
+    customerNative: "ग्राहक",
+    colItemNative: "वस्तू",
+    colQtyNative: "प्रमाण",
+    colRateNative: "दर",
+    colAmountNative: "रक्कम",
+    subtotalNative: "उप-एकूण",
+    gstNative: "जीएसटी",
+    grandTotalNative: "एकूण रक्कम",
+    advanceNative: "आगाऊ",
+    paidNative: "भरलेले",
+    balanceDueNative: "बाकी",
+    payableNowNative: "आता देय",
+    estimateValidityNative: "टीप: हे अंदाजपत्रक 7 दिवसांसाठी वैध आहे. बाजारभावानुसार दर बदलू शकतात.",
+  },
+  kn: {
+    lang: "kn",
+    languageName: "ಕನ್ನಡ (Kannada)",
+    estimateNative: "ಅಂದಾಜು ಪಟ್ಟಿ",
+    invoiceNative: "ಬಿಲ್",
+    estimateHeader: "Estimate / ಅಂದಾಜು ಪಟ್ಟಿ",
+    invoiceHeader: "Invoice / ಬಿಲ್",
+    customerNative: "ಗ್ರಾಹಕ",
+    colItemNative: "ವಸ್ತು",
+    colQtyNative: "ಪ್ರಮಾಣ",
+    colRateNative: "ದರ",
+    colAmountNative: "ಮೊತ್ತ",
+    subtotalNative: "ಉಪ-ಒಟ್ಟು",
+    gstNative: "ಜಿಎಸ್‌ಟಿ",
+    grandTotalNative: "ಒಟ್ಟು ಮೊತ್ತ",
+    advanceNative: "ಮುಂಗಡ",
+    paidNative: "ಪಾವತಿಸಿದ",
+    balanceDueNative: "ಬಾಕಿ",
+    payableNowNative: "ಈಗ ಪಾವತಿಸಿ",
+    estimateValidityNative: "ಸೂಚನೆ: ಈ ಅಂದಾಜು 7 ದಿನಗಳವರೆಗೆ ಮಾನ್ಯವಾಗಿರುತ್ತದೆ. ಮಾರುಕಟ್ಟೆ ದರಗಳಿಗೆ ಒಳಪಟ್ಟಿರುತ್ತದೆ.",
+  },
+  ta: {
+    lang: "ta",
+    languageName: "தமிழ் (Tamil)",
+    estimateNative: "மதிப்பீடு",
+    invoiceNative: "பில்",
+    estimateHeader: "Estimate / மதிப்பீடு",
+    invoiceHeader: "Invoice / பில்",
+    customerNative: "வாடிக்கையாளர்",
+    colItemNative: "பொருள்",
+    colQtyNative: "அளவு",
+    colRateNative: "விலை",
+    colAmountNative: "தொகை",
+    subtotalNative: "கூட்டுத்தொகை",
+    gstNative: "ஜிஎஸ்டி",
+    grandTotalNative: "மொத்த தொகை",
+    advanceNative: "முன்பணம்",
+    paidNative: "செலுத்தியது",
+    balanceDueNative: "பாக்கி",
+    payableNowNative: "இப்போது செலுத்தவும்",
+    estimateValidityNative: "குறிப்பு: இந்த மதிப்பீடு 7 நாட்களுக்கு செல்லுபடியாகும். சந்தை விலைக்கு உட்பட்டது.",
+  },
+};
+
+export function getBilingualBillLabels(
+  lang: TargetLanguage | string | undefined
+): BilingualBillLabels {
+  const normalized = normalizeTargetLanguage(lang || "en");
+  return BILINGUAL_LABEL_PACKS[normalized];
+}
+
 /**
  * Client-side helper invoking POST /api/translate so cloud Gemini translation
  * runs on the server for arbitrary unlisted items, falling back gracefully offline.

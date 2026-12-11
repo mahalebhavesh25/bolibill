@@ -1187,8 +1187,11 @@ export function syncLegacyBillsToLedger(
     const created = createBillInLedger(
       {
         id: legacy.id,
+        billNumber: legacy.billNumber,
         customerName: legacy.customerName || "Walk-in Customer",
-        preferredLang: legacy.language === "hi-IN" ? "hi" : "en",
+        preferredLang:
+          legacy.customerLang || (legacy.language === "hi-IN" ? "hi" : "en"),
+        langOverridden: Boolean(legacy.langOverridden),
         docType: legacy.docType,
         items: legacy.items || [],
         gstEnabled: legacy.gstEnabled,
@@ -1209,6 +1212,51 @@ export function syncLegacyBillsToLedger(
   }
 
   return { syncedCount, skippedCount, billIds };
+}
+
+/**
+ * Hydrates a bill snapshot into this server instance's SQLite ledger ONLY if
+ * the bill ID is not yet present (enabling stateless/multi-instance hosts such as Vercel /tmp).
+ * Rejects tampered payloads whose canonical SHA-256 hash does not match `snapshot.sha256Hash`.
+ */
+export function ensureBillSnapshotInLedger(
+  snapshot?: Bill | null,
+  db: DatabaseSync = getDb()
+): LedgerBillRow | null {
+  if (!snapshot || !snapshot.id) return null;
+  const existing = getBillRowById(snapshot.id, db);
+  if (existing) return existing;
+
+  if (snapshot.sha256Hash && snapshot.sha256Hash.trim()) {
+    const totals = calculateBillTotals(snapshot.items || [], {
+      gstEnabled: Boolean(snapshot.gstEnabled),
+      advancePercent: Number(snapshot.advancePct || 0),
+      paidPaise: Number(snapshot.paidPaise || 0),
+    });
+    const check = verifyBillIntegrity({
+      billId: snapshot.id,
+      version: snapshot.version || 1,
+      customerName: snapshot.customerName || "Walk-in Customer",
+      items: totals.items,
+      grandTotalPaise: totals.grandTotalPaise,
+      createdAt: snapshot.createdAt,
+      sha256Hash: snapshot.sha256Hash,
+    });
+    if (!check.valid) {
+      throw new LedgerConflictError(
+        "INTEGRITY_FAILED",
+        "Bill integrity check failed: SHA-256 scope seal does not match snapshot payload.",
+        {
+          billId: snapshot.id,
+          expectedHash: check.expectedHash,
+          actualHash: snapshot.sha256Hash,
+        }
+      );
+    }
+  }
+
+  syncLegacyBillsToLedger([snapshot], db);
+  return getBillRowById(snapshot.id, db);
 }
 
 export function buildMorningBriefing(

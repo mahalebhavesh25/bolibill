@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
+  getBilingualBillLabels,
   normalizeTargetLanguage,
   translateBillContent,
   translateUnitOffline,
@@ -125,5 +126,28 @@ describe("AB2 Asymmetric Buyer-Seller Language Bridge", () => {
     const taRes = await translateBillContent({ items: customItems, targetLang: "ta" });
     expect(taRes.items[0].translatedName).toBe("8-way எம்சிபி பாக்ஸ்");
     expect(taRes.items[1].translatedName).toBe("பாத்ரூம் வாட்டர்ப்ரூபிங்");
+  });
+
+  it("provides localized bilingual document labels for all 5 customer languages", () => {
+    const en = getBilingualBillLabels("en");
+    expect(en.estimateHeader).toBe("ESTIMATE");
+    expect(en.grandTotalNative).toBe("");
+
+    const hi = getBilingualBillLabels("hi");
+    expect(hi.estimateNative).toBe("अनुमान");
+    expect(hi.grandTotalNative).toBe("कुल राशि");
+
+    const mr = getBilingualBillLabels("mr");
+    expect(mr.estimateNative).toBe("अंदाजपत्रक");
+    expect(mr.colItemNative).toBe("वस्तू");
+    expect(mr.subtotalNative).toBe("उप-एकूण");
+
+    const kn = getBilingualBillLabels("kn");
+    expect(kn.estimateNative).toBe("ಅಂದಾಜು ಪಟ್ಟಿ");
+    expect(kn.grandTotalNative).toBe("ಒಟ್ಟು ಮೊತ್ತ");
+
+    const ta = getBilingualBillLabels("ta");
+    expect(ta.estimateNative).toBe("மதிப்பீடு");
+    expect(ta.grandTotalNative).toBe("மொத்த தொகை");
   });
 });

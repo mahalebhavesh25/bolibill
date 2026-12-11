@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { toPaise } from "@/lib/integrity";
 import {
+  ensureBillSnapshotInLedger,
   getBillRowById,
   LedgerConflictError,
   recordPaymentForBill,
 } from "@/lib/ledgerService";
+import type { Bill } from "@/lib/types";
 import { detectLedgerIntent } from "@/lib/voiceParser";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +16,6 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const existing = getBillRowById(id);
-  if (!existing) {
-    return NextResponse.json({ error: "Bill not found." }, { status: 404 });
-  }
 
   try {
     const body = (await req.json()) as {
@@ -27,7 +25,17 @@ export async function POST(
       mode?: string;
       reference?: string;
       simulated?: boolean;
+      billSnapshot?: Bill;
     };
+
+    if (body.billSnapshot && body.billSnapshot.id === id) {
+      ensureBillSnapshotInLedger(body.billSnapshot);
+    }
+
+    const existing = getBillRowById(id);
+    if (!existing) {
+      return NextResponse.json({ error: "Bill not found." }, { status: 404 });
+    }
 
     let amountPaise =
       typeof body.amountPaise === "number" && Number.isFinite(body.amountPaise)

@@ -4,13 +4,34 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import QRCode from "qrcode";
-import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileDown,
+  ShieldCheck,
+} from "lucide-react";
 import type { LedgerBillRow, RevisionDiff } from "@/lib/ledgerService";
-import type { TargetLanguage } from "@/lib/types";
+import type { Bill, TargetLanguage } from "@/lib/types";
 import { fromPaise } from "@/lib/paise";
-import { DEFAULT_PROFILE, loadProfile } from "@/lib/storage";
-import { translateBillViaApi } from "@/lib/translateBridge";
-import { speakReadback } from "@/lib/speech";
+import {
+  clientBillToLedgerRow,
+  ledgerRowToClientBill,
+} from "@/lib/clientMappers";
+import {
+  DEFAULT_PROFILE,
+  loadBills,
+  loadProfile,
+  upsertBill,
+} from "@/lib/storage";
+import {
+  decodePortableBillParam,
+  downloadBillPdf,
+} from "@/lib/exportHelpers";
+import {
+  getBilingualBillLabels,
+  translateBillViaApi,
+} from "@/lib/translateBridge";
+import { speakReadback, targetLangToSpeechLocale } from "@/lib/speech";
 import DesktopPerspectiveBar from "@/components/layout/DesktopPerspectiveBar";
 
 export default function VerifyCustomerParchiPage() {
@@ -33,8 +54,12 @@ export default function VerifyCustomerParchiPage() {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [buyerLang, setBuyerLang] = useState<TargetLanguage>("en");
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [voiceEngine, setVoiceEngine] = useState<
+    "local-zero-key" | "sarvam-cloud"
+  >("local-zero-key");
   const [engineMode, setEngineMode] = useState<
     | "local-zero-key"
     | "gemini-cloud"
@@ -46,6 +71,46 @@ export default function VerifyCustomerParchiPage() {
   const loadBillDetail = useCallback(async () => {
     if (!billId) return;
     setLoading(true);
+
+    const tryClientFallback = async (): Promise<boolean> => {
+      const rawPortable =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("d")
+          : null;
+      const decodedPortable = rawPortable
+        ? decodePortableBillParam(rawPortable)
+        : null;
+      const portableMatch =
+        decodedPortable && decodedPortable.id === billId
+          ? decodedPortable
+          : null;
+      const localMatch = loadBills().find((b) => b.id === billId) || null;
+      const fallbackSource = portableMatch || localMatch;
+      if (!fallbackSource) return false;
+
+      const fallbackRow = clientBillToLedgerRow(fallbackSource);
+      upsertBill(fallbackSource);
+      setBill(fallbackRow);
+      setDiff(null);
+      setIntegrityFailed(false);
+      setApproverName((prev) => prev || fallbackRow.customerName);
+      const initialLang = (fallbackRow.customerLang || "en") as TargetLanguage;
+      setBuyerLang(initialLang);
+      setNotFoundError(false);
+
+      if (initialLang !== "en") {
+        const translated = await translateBillViaApi({
+          items: fallbackRow.items,
+          sourceLang: "hi-IN",
+          targetLang: initialLang,
+        });
+        setBill((curr) =>
+          curr ? { ...curr, items: translated.items } : curr
+        );
+      }
+      return true;
+    };
+
     try {
       const res = await fetch(`/api/bills/${encodeURIComponent(billId)}`);
       if (res.status === 409) {
@@ -64,7 +129,10 @@ export default function VerifyCustomerParchiPage() {
         }
       }
       if (!res.ok) {
-        setNotFoundError(true);
+        const recovered = await tryClientFallback();
+        if (!recovered) {
+          setNotFoundError(true);
+        }
         return;
       }
       const data = (await res.json()) as {
@@ -72,6 +140,7 @@ export default function VerifyCustomerParchiPage() {
         revisionDiff: RevisionDiff | null;
         integrityValid?: boolean;
       };
+      upsertBill(ledgerRowToClientBill(data.bill));
       setBill(data.bill);
       setDiff(data.revisionDiff || null);
       setIntegrityFailed(
@@ -93,7 +162,10 @@ export default function VerifyCustomerParchiPage() {
         );
       }
     } catch {
-      setNotFoundError(true);
+      const recovered = await tryClientFallback();
+      if (!recovered) {
+        setNotFoundError(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -104,7 +176,16 @@ export default function VerifyCustomerParchiPage() {
     void loadBillDetail();
     fetch("/api/health")
       .then((r) => r.json())
-      .then((d: { engine?: string; label?: string }) => {
+      .then((d: { engine?: string; voiceEngine?: string; label?: string }) => {
+        if (
+          d.voiceEngine === "sarvam-cloud" ||
+          d.engine === "sarvam-cloud" ||
+          d.engine === "sarvam-gemini-cloud"
+        ) {
+          setVoiceEngine("sarvam-cloud");
+        } else {
+          setVoiceEngine("local-zero-key");
+        }
         if (
           d.engine === "sarvam-gemini-cloud" ||
           d.engine === "sarvam-cloud" ||
@@ -162,9 +243,27 @@ export default function VerifyCustomerParchiPage() {
     const script = `${bill.customerName} ji, total ${totalRs} rupees, payable ${dueRs} rupees.`;
     speakReadback(
       script,
-      buyerLang === "en" ? "en-IN" : "hi-IN",
-      "local-zero-key"
+      targetLangToSpeechLocale(buyerLang),
+      voiceEngine
     );
+  };
+
+  const handleDownloadBuyerPdf = async () => {
+    if (!bill) return;
+    setPdfBusy(true);
+    try {
+      const clientBill = ledgerRowToClientBill(bill);
+      await downloadBillPdf(
+        { ...clientBill, customerLang: buyerLang },
+        profile,
+        {
+          dualLanguage: buyerLang !== "en",
+          customerLang: buyerLang,
+        }
+      );
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const handleApproveScope = async () => {
@@ -179,6 +278,7 @@ export default function VerifyCustomerParchiPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             approvedBy: approverName.trim() || bill.customerName,
+            billSnapshot: ledgerRowToClientBill(bill),
           }),
         }
       );
@@ -192,6 +292,7 @@ export default function VerifyCustomerParchiPage() {
         return;
       }
       if (data.bill) {
+        upsertBill(ledgerRowToClientBill(data.bill));
         setBill(data.bill);
         setActionNotice("✍️ Scope approved & cryptographically locked!");
       }
@@ -218,10 +319,21 @@ export default function VerifyCustomerParchiPage() {
           action: "upi_payment_received",
           billId: bill.id,
           amountPaise: targetAmountPaise,
+          billSnapshot: ledgerRowToClientBill(bill),
         }),
       });
       if (res.ok) {
-        await loadBillDetail();
+        const simData = (await res.json().catch(() => ({}))) as {
+          bill?: LedgerBillRow;
+          result?: { bill?: LedgerBillRow };
+        };
+        const updatedBill = simData.bill || simData.result?.bill;
+        if (updatedBill) {
+          upsertBill(ledgerRowToClientBill(updatedBill));
+          setBill(updatedBill);
+        } else {
+          await loadBillDetail();
+        }
         setActionNotice(
           `⚡ Paid ₹${fromPaise(targetAmountPaise).toLocaleString("en-IN")} & reconciled in SQLite!`
         );
@@ -245,6 +357,7 @@ export default function VerifyCustomerParchiPage() {
             reason:
               disputeText.trim() || "Buyer flagged scope or rate discrepancy",
             disputedBy: approverName.trim() || bill.customerName,
+            billSnapshot: ledgerRowToClientBill(bill),
           }),
         }
       );
@@ -258,6 +371,7 @@ export default function VerifyCustomerParchiPage() {
         return;
       }
       if (data.bill) {
+        upsertBill(ledgerRowToClientBill(data.bill));
         setBill(data.bill);
         setDisputeOpen(false);
         setDisputeText("");
@@ -429,9 +543,18 @@ export default function VerifyCustomerParchiPage() {
                       </p>
                     </div>
 
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-mono font-bold shrink-0">
-                      {bill.docType.toUpperCase()} v{bill.version}
-                    </span>
+                    <div className="text-right shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-mono font-bold block">
+                        {bill.docType.toUpperCase()} v{bill.version}
+                      </span>
+                      {buyerLang !== "en" && (
+                        <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+                          {bill.docType === "Estimate"
+                            ? getBilingualBillLabels(buyerLang).estimateNative
+                            : getBilingualBillLabels(buyerLang).invoiceNative}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Dual-Language Voice Summary Bar */}
@@ -547,60 +670,90 @@ export default function VerifyCustomerParchiPage() {
                   <div className="parchi-perforation" />
 
                   {/* Totals Summary */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs text-slate-600">
-                      <span>Subtotal</span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        ₹{fromPaise(bill.subtotalPaise).toLocaleString("en-IN")}
-                      </span>
-                    </div>
+                  {(() => {
+                    const labels = getBilingualBillLabels(buyerLang);
+                    const isDual = buyerLang !== "en";
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-xs text-slate-600">
+                          <span>
+                            Subtotal
+                            {isDual && labels.subtotalNative
+                              ? ` / ${labels.subtotalNative}`
+                              : ""}
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums">
+                            ₹
+                            {fromPaise(bill.subtotalPaise).toLocaleString(
+                              "en-IN"
+                            )}
+                          </span>
+                        </div>
 
-                    {bill.gstPaise > 0 && (
-                      <div className="flex justify-between text-xs text-slate-600">
-                        <span>18% GST</span>
-                        <span className="font-mono font-semibold tabular-nums">
-                          ₹{fromPaise(bill.gstPaise).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex justify-between items-baseline pt-1">
-                      <span className="text-xs font-extrabold uppercase text-slate-500">
-                        Grand Total
-                      </span>
-                      <span className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
-                        ₹
-                        {fromPaise(bill.grandTotalPaise).toLocaleString(
-                          "en-IN"
+                        {bill.gstPaise > 0 && (
+                          <div className="flex justify-between text-xs text-slate-600">
+                            <span>
+                              18% GST
+                              {isDual && labels.gstNative
+                                ? ` / ${labels.gstNative}`
+                                : ""}
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums">
+                              ₹{fromPaise(bill.gstPaise).toLocaleString("en-IN")}
+                            </span>
+                          </div>
                         )}
-                      </span>
-                    </div>
 
-                    {bill.paidPaise > 0 && (
-                      <div className="flex justify-between text-xs font-bold text-emerald-700">
-                        <span>Paid / Settled</span>
-                        <span className="font-mono tabular-nums">
-                          ₹{fromPaise(bill.paidPaise).toLocaleString("en-IN")}
-                        </span>
+                        <div className="flex justify-between items-baseline pt-1">
+                          <span className="text-xs font-extrabold uppercase text-slate-500">
+                            Grand Total
+                            {isDual && labels.grandTotalNative
+                              ? ` / ${labels.grandTotalNative}`
+                              : ""}
+                          </span>
+                          <span className="text-2xl font-extrabold font-mono text-slate-900 tabular-nums">
+                            ₹
+                            {fromPaise(bill.grandTotalPaise).toLocaleString(
+                              "en-IN"
+                            )}
+                          </span>
+                        </div>
+
+                        {bill.paidPaise > 0 && (
+                          <div className="flex justify-between text-xs font-bold text-emerald-700">
+                            <span>
+                              Paid / Settled
+                              {isDual && labels.paidNative
+                                ? ` (${labels.paidNative})`
+                                : ""}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              ₹
+                              {fromPaise(bill.paidPaise).toLocaleString(
+                                "en-IN"
+                              )}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex justify-between items-center">
+                          <span className="text-xs font-extrabold text-emerald-950">
+                            {bill.advancePaise > 0 && bill.paidPaise === 0
+                              ? `Advance Payable${isDual && labels.advanceNative ? ` / ${labels.advanceNative}` : ""}`
+                              : `Balance Due${isDual && labels.balanceDueNative ? ` / ${labels.balanceDueNative}` : ""}`}
+                          </span>
+                          <span className="text-lg font-extrabold font-mono text-emerald-800 tabular-nums">
+                            ₹
+                            {fromPaise(
+                              bill.advancePaise > 0 && bill.paidPaise === 0
+                                ? bill.advancePaise
+                                : bill.balanceDuePaise
+                            ).toLocaleString("en-IN")}
+                          </span>
+                        </div>
                       </div>
-                    )}
-
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex justify-between items-center">
-                      <span className="text-xs font-extrabold text-emerald-950">
-                        {bill.advancePaise > 0 && bill.paidPaise === 0
-                          ? "Advance Payable"
-                          : "Balance Due"}
-                      </span>
-                      <span className="text-lg font-extrabold font-mono text-emerald-800 tabular-nums">
-                        ₹
-                        {fromPaise(
-                          bill.advancePaise > 0 && bill.paidPaise === 0
-                            ? bill.advancePaise
-                            : bill.balanceDuePaise
-                        ).toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* Dark SHA-256 Scope Seal Card */}
                   <div className="p-3 rounded-xl bg-slate-900 text-slate-300 font-mono text-[10px] space-y-1">
@@ -761,6 +914,22 @@ export default function VerifyCustomerParchiPage() {
                     <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-extrabold">
                       ✅ Paid &amp; Reconciled! Receipt logged in SQLite.
                     </div>
+                  )}
+
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadBuyerPdf()}
+                      disabled={pdfBusy}
+                      className="w-full min-h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-extrabold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+                    >
+                      <FileDown className="h-4 w-4" />
+                      {pdfBusy
+                        ? "Generating PDF..."
+                        : buyerLang !== "en"
+                          ? `Download Bilingual PDF (EN + ${buyerLang.toUpperCase()})`
+                          : "Download English PDF"}
+                    </button>
                   )}
                 </section>
               </>

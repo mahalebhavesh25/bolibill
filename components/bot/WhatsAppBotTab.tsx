@@ -2,13 +2,16 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import type { WhatsAppMessageRecord } from "@/lib/types";
+import type { Bill, WhatsAppMessageRecord } from "@/lib/types";
 import type { LedgerBillRow } from "@/lib/ledgerService";
+import { ledgerRowToClientBill } from "@/lib/clientMappers";
+import { encodePortableBillParam } from "@/lib/exportHelpers";
 import { fromPaise } from "@/lib/paise";
-import { speakReadback } from "@/lib/speech";
+import { speakReadback, stopSpeaking } from "@/lib/speech";
 
 interface WhatsAppBotTabProps {
   refreshKey?: number;
+  voiceEngine?: "local-zero-key" | "sarvam-cloud";
   onSandboxMutated?: () => void;
   onOpenSimulator?: () => void;
   onNotifyToast?: (message: string) => void;
@@ -19,14 +22,17 @@ const BUYER_AUDIO_ORDER_TRANSCRIPT =
 
 export default function WhatsAppBotTab({
   refreshKey = 0,
+  voiceEngine = "local-zero-key",
   onSandboxMutated,
   onOpenSimulator,
   onNotifyToast,
 }: WhatsAppBotTabProps) {
   const [messages, setMessages] = useState<WhatsAppMessageRecord[]>([]);
   const [openBills, setOpenBills] = useState<LedgerBillRow[]>([]);
+  const [billCache, setBillCache] = useState<Record<string, Bill>>({});
   const [selectedBillId, setSelectedBillId] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
   const scrollToLatest = useCallback(() => {
@@ -53,7 +59,14 @@ export default function WhatsAppBotTab({
       }
       if (billsRes.ok) {
         const billData = (await billsRes.json()) as { bills?: LedgerBillRow[] };
-        const pendingOrPartial = (billData.bills || []).filter(
+        const allRows = billData.bills || [];
+        const nextCache: Record<string, Bill> = {};
+        for (const r of allRows) {
+          nextCache[r.id] = ledgerRowToClientBill(r);
+        }
+        setBillCache((prev) => ({ ...prev, ...nextCache }));
+
+        const pendingOrPartial = allRows.filter(
           (b) =>
             b.status !== "PAID" &&
             b.status !== "SUPERSEDED" &&
@@ -61,17 +74,22 @@ export default function WhatsAppBotTab({
             b.status !== "INTEGRITY_FAILED"
         );
         setOpenBills(pendingOrPartial);
-        if (pendingOrPartial.length > 0 && !selectedBillId) {
-          setSelectedBillId(pendingOrPartial[0].id);
-        }
+        setSelectedBillId((curr) =>
+          curr && pendingOrPartial.some((b) => b.id === curr)
+            ? curr
+            : pendingOrPartial[0]?.id || ""
+        );
       }
     } catch {
       // keep existing UI state gracefully
     }
-  }, [selectedBillId]);
+  }, [scrollToLatest]);
 
   useEffect(() => {
     void loadFeedAndBills();
+    return () => {
+      stopSpeaking();
+    };
   }, [loadFeedAndBills, refreshKey]);
 
   useEffect(() => {
@@ -96,17 +114,75 @@ export default function WhatsAppBotTab({
           transcript,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { bill?: LedgerBillRow };
-        if (data.bill?.id) {
-          setSelectedBillId(data.bill.id);
-          onNotifyToast?.(
-            `Bot parsed #${data.bill.shortSeal} (₹${fromPaise(data.bill.grandTotalPaise).toLocaleString("en-IN")})`
-          );
-        }
-        await loadFeedAndBills();
-        onSandboxMutated?.();
+      const data = (await res.json().catch(() => ({}))) as {
+        bill?: LedgerBillRow;
+        outboundMessage?: Record<string, unknown>;
+        error?: string;
+      };
+      if (!res.ok) {
+        onNotifyToast?.(
+          data.error || "Could not simulate WhatsApp voice note."
+        );
+        return;
       }
+      if (data.bill?.id) {
+        const createdBill = data.bill;
+        setBillCache((prev) => ({
+          ...prev,
+          [createdBill.id]: ledgerRowToClientBill(createdBill),
+        }));
+        setSelectedBillId(createdBill.id);
+        onNotifyToast?.(
+          `Bot parsed #${createdBill.shortSeal} (₹${fromPaise(createdBill.grandTotalPaise).toLocaleString("en-IN")})`
+        );
+      }
+      await loadFeedAndBills();
+      if (data.bill?.id && data.outboundMessage) {
+        const createdBillId = data.bill.id;
+        const outboundPayload = data.outboundMessage;
+        setMessages((prev) => {
+          const hasOutbound = prev.some(
+            (m) => m.direction === "outbound" && m.billId === createdBillId
+          );
+          if (hasOutbound) return prev;
+          const nowIso = new Date().toISOString();
+          return [
+            ...prev,
+            {
+              id: `sim_in_${Date.now()}`,
+              wamid: null,
+              direction: "inbound",
+              phone: "919876543210",
+              billId: createdBillId,
+              payload: {
+                type: "audio",
+                text: transcript,
+                simulated: true,
+              },
+              deliveryStatus: "sent",
+              retryCount: 0,
+              nextRetryAt: null,
+              createdAt: nowIso,
+            },
+            {
+              id: `sim_out_${Date.now() + 1}`,
+              wamid: null,
+              direction: "outbound",
+              phone: "919876543210",
+              billId: createdBillId,
+              payload: outboundPayload,
+              deliveryStatus: "sent",
+              retryCount: 0,
+              nextRetryAt: null,
+              createdAt: nowIso,
+            },
+          ];
+        });
+        scrollToLatest();
+      }
+      onSandboxMutated?.();
+    } catch {
+      onNotifyToast?.("Network issue simulating voice note.");
     } finally {
       setBusyAction(null);
     }
@@ -115,25 +191,89 @@ export default function WhatsAppBotTab({
   const handleSimulateUpiPayment = async (overrideBillId?: string) => {
     setBusyAction("upi_payment_received");
     try {
-      const targetId = overrideBillId || selectedBillId || openBills[0]?.id;
+      const validSelected = openBills.some((b) => b.id === selectedBillId)
+        ? selectedBillId
+        : undefined;
+      const targetId = overrideBillId || validSelected || openBills[0]?.id;
+      const targetRow = openBills.find((b) => b.id === targetId);
+      const cachedBill = targetRow
+        ? ledgerRowToClientBill(targetRow)
+        : targetId
+          ? billCache[targetId]
+          : undefined;
+
       const res = await fetch("/api/sandbox/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "upi_payment_received",
           billId: targetId || undefined,
+          billSnapshot: cachedBill,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          bill?: LedgerBillRow;
-        };
-        onNotifyToast?.(
-          `⚡ UPI payment reconciled → ${data.bill?.status || "PAID"}!`
-        );
-        await loadFeedAndBills();
-        onSandboxMutated?.();
+      const data = (await res.json().catch(() => ({}))) as {
+        bill?: LedgerBillRow;
+        paymentId?: string;
+        receiptMessage?: Record<string, unknown>;
+        error?: string;
+      };
+      if (!res.ok) {
+        onNotifyToast?.(data.error || "Could not simulate UPI payment.");
+        return;
       }
+
+      if (data.bill?.id) {
+        const updatedBill = data.bill;
+        setBillCache((prev) => ({
+          ...prev,
+          [updatedBill.id]: ledgerRowToClientBill(updatedBill),
+        }));
+        if (updatedBill.status === "PAID") {
+          setOpenBills((curr) => curr.filter((b) => b.id !== updatedBill.id));
+        }
+      }
+      onNotifyToast?.(
+        `⚡ UPI payment reconciled → ${data.bill?.status || "PAID"}!`
+      );
+      await loadFeedAndBills();
+
+      if (data.receiptMessage) {
+        const receipt = data.receiptMessage;
+        const receiptBillId =
+          data.bill?.id ||
+          (typeof receipt.billId === "string" ? receipt.billId : null);
+        const receiptRef =
+          typeof receipt.reference === "string" ? receipt.reference : null;
+
+        setMessages((prev) => {
+          const alreadyLogged = prev.some(
+            (m) =>
+              m.direction === "outbound" &&
+              ((receiptRef && m.payload.reference === receiptRef) ||
+                (data.paymentId && m.payload.paymentId === data.paymentId))
+          );
+          if (alreadyLogged) return prev;
+          return [
+            ...prev,
+            {
+              id: `sim_pay_${Date.now()}`,
+              wamid: null,
+              direction: "outbound",
+              phone: data.bill?.customerPhone || "919876543210",
+              billId: receiptBillId,
+              payload: receipt,
+              deliveryStatus: "sent",
+              retryCount: 0,
+              nextRetryAt: null,
+              createdAt: new Date().toISOString(),
+            },
+          ];
+        });
+        scrollToLatest();
+      }
+      onSandboxMutated?.();
+    } catch {
+      onNotifyToast?.("Network issue simulating UPI payment.");
     } finally {
       setBusyAction(null);
     }
@@ -204,6 +344,11 @@ export default function WhatsAppBotTab({
             msg.payload.type === "audio" ||
             Boolean(msg.payload.simulated && isInbound);
           const isPaidMsg = payloadText.toUpperCase().includes("PAID");
+          const verifyHref = msg.billId
+            ? billCache[msg.billId]
+              ? `/verify/${encodeURIComponent(msg.billId)}?d=${encodePortableBillParam(billCache[msg.billId])}`
+              : `/verify/${encodeURIComponent(msg.billId)}`
+            : "#";
 
           if (isInbound) {
             return (
@@ -241,7 +386,7 @@ export default function WhatsAppBotTab({
                       </span>
                     </div>
                     <Link
-                      href={`/verify/${encodeURIComponent(msg.billId)}`}
+                      href={verifyHref}
                       className="text-xs font-extrabold text-emerald-700 underline shrink-0"
                     >
                       Open
@@ -251,16 +396,40 @@ export default function WhatsAppBotTab({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    speakReadback(payloadText, "hi-IN", "local-zero-key")
-                  }
+                  onClick={() => {
+                    if (speakingMsgId === msg.id) {
+                      stopSpeaking();
+                      setSpeakingMsgId(null);
+                      return;
+                    }
+                    void speakReadback(
+                      payloadText,
+                      "hi-IN",
+                      voiceEngine,
+                      () => setSpeakingMsgId(msg.id),
+                      () =>
+                        setSpeakingMsgId((curr) =>
+                          curr === msg.id ? null : curr
+                        )
+                    );
+                  }}
                   className="w-full bg-emerald-50 border border-emerald-200 rounded-xl p-2 text-left flex items-center gap-2.5 hover:bg-emerald-100/70 transition"
                 >
-                  <span className="w-7 h-7 rounded-full bg-emerald-700 text-white flex items-center justify-center text-xs shrink-0">
-                    🔊
+                  <span
+                    className={`w-7 h-7 rounded-full text-white flex items-center justify-center text-xs shrink-0 ${
+                      speakingMsgId === msg.id
+                        ? "bg-rose-600 animate-pulse"
+                        : "bg-emerald-700"
+                    }`}
+                  >
+                    {speakingMsgId === msg.id ? "■" : "🔊"}
                   </span>
                   <span className="text-[11px] font-bold text-emerald-950 leading-snug">
-                    Play Audio Summary
+                    {speakingMsgId === msg.id
+                      ? "Playing Audio Summary (Tap to Stop)"
+                      : voiceEngine === "sarvam-cloud"
+                        ? "Play Audio Summary · Sarvam Bulbul"
+                        : "Play Audio Summary"}
                   </span>
                 </button>
 
@@ -271,7 +440,7 @@ export default function WhatsAppBotTab({
                 {msg.billId && !isPaidMsg && (
                   <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
                     <Link
-                      href={`/verify/${encodeURIComponent(msg.billId)}`}
+                      href={verifyHref}
                       className="min-h-10 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-extrabold text-[11px] flex items-center justify-center"
                     >
                       Open /verify Link

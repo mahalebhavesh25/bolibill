@@ -3,14 +3,16 @@ import { getConfiguredApiKey } from "@/lib/env";
 import { formatINRFromPaise, fromPaise } from "@/lib/integrity";
 import {
   checkNudgeCooldown,
+  ensureBillSnapshotInLedger,
   getBillRowById,
+  LedgerConflictError,
   logWhatsAppMessage,
   recordNudgeInLedger,
   updateCustomerPreferredLang,
 } from "@/lib/ledgerService";
 import { synthesizeSarvamTtsBase64 } from "@/lib/sarvamTts";
 import { normalizeTargetLanguage } from "@/lib/translateBridge";
-import type { TargetLanguage } from "@/lib/types";
+import type { Bill, TargetLanguage } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +158,7 @@ export async function POST(req: NextRequest) {
       preview?: boolean;
       synthesizeAudio?: boolean;
       force?: boolean;
+      billSnapshot?: Bill;
     };
 
     const billId = String(body.billId || "").trim();
@@ -163,7 +166,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "billId is required." }, { status: 400 });
     }
 
-    const bill = getBillRowById(billId);
+    let bill = getBillRowById(billId);
+    if (!bill && body.billSnapshot && body.billSnapshot.id === billId) {
+      ensureBillSnapshotInLedger(body.billSnapshot);
+      bill = getBillRowById(billId);
+    }
     if (!bill) {
       return NextResponse.json({ error: "Bill not found." }, { status: 404 });
     }
@@ -268,7 +275,13 @@ export async function POST(req: NextRequest) {
       },
       { status: 200 }
     );
-  } catch {
+  } catch (err) {
+    if (err instanceof LedgerConflictError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code, ...(err.meta || {}) },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 }

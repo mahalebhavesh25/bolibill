@@ -19,7 +19,7 @@ import type {
   TargetLanguage,
 } from "@/lib/types";
 import type { LedgerBillRow, RevisionDiff } from "@/lib/ledgerService";
-import { fromPaise } from "@/lib/paise";
+import { fromPaise, toPaise } from "@/lib/paise";
 import {
   detectLedgerIntent,
   disambiguateCustomerMatches,
@@ -28,7 +28,12 @@ import {
 } from "@/lib/voiceParser";
 import { normalizeTargetLanguage } from "@/lib/translateBridge";
 import { speakReadback, stopSpeaking, targetLangToSpeechLocale } from "@/lib/speech";
-import { buildReminderText } from "@/lib/exportHelpers";
+import { ledgerRowToClientBill } from "@/lib/clientMappers";
+import { useVoiceCapture } from "@/lib/useVoiceCapture";
+import {
+  buildReminderText,
+  encodePortableBillParam,
+} from "@/lib/exportHelpers";
 import { loadBills } from "@/lib/storage";
 import BottomSheet from "@/components/ui/BottomSheet";
 
@@ -53,48 +58,6 @@ interface CustomerKhataTabProps {
   onNotifyToast?: (message: string) => void;
 }
 
-function ledgerRowToClientBill(row: LedgerBillRow): Bill {
-  return {
-    id: row.id,
-    billNumber: row.id.slice(-6).toUpperCase(),
-    customerId: row.customerId,
-    customerName: row.customerName,
-    docType: row.docType,
-    language: row.customerLang === "en" ? "en-IN" : "hi-IN",
-    customerLang: normalizeTargetLanguage(row.customerLang || "hi"),
-    langSource: row.customerLangExplicit ? "saved" : "detected",
-    items: row.items,
-    gstEnabled: row.gstPaise > 0,
-    subtotal: fromPaise(row.subtotalPaise),
-    gstAmount: fromPaise(row.gstPaise),
-    grandTotal: fromPaise(row.grandTotalPaise),
-    advancePct:
-      row.grandTotalPaise > 0
-        ? Math.round((row.advancePaise * 100) / row.grandTotalPaise)
-        : 0,
-    advanceAmount: fromPaise(row.advancePaise),
-    highValueWarning: fromPaise(row.grandTotalPaise) > 500000,
-    status:
-      row.status === "PAID"
-        ? "Paid"
-        : row.status === "PARTIAL"
-          ? "Partial"
-          : "Pending",
-    version: row.version,
-    parentBillId: row.parentBillId,
-    revisionLabel: row.version > 1 ? `Revised v${row.version}` : undefined,
-    rawTranscript: "",
-    createdAt: row.createdAt,
-    updatedAt: row.createdAt,
-    paidPaise: row.paidPaise,
-    balanceDuePaise: row.balanceDuePaise,
-    sha256Hash: row.sha256Hash,
-    shortSeal: row.shortSeal,
-    approvedAt: row.approvedAt,
-    approvedBy: row.approvedBy,
-  };
-}
-
 export default function CustomerKhataTab({
   profile,
   engineMode,
@@ -103,15 +66,21 @@ export default function CustomerKhataTab({
   onOpenBillInCreate,
   onNotifyToast,
 }: CustomerKhataTabProps) {
+  const voiceEngine: "local-zero-key" | "sarvam-cloud" =
+    engineMode === "sarvam-cloud" ? "sarvam-cloud" : "local-zero-key";
   const [bills, setBills] = useState<LedgerBillRow[]>([]);
   const [customers, setCustomers] = useState<CustomerSummaryGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [briefingText, setBriefingText] = useState<string | null>(null);
   const [briefingSpeaking, setBriefingSpeaking] = useState(false);
 
-  // Spoken / text balance query state (preserved)
+  // Spoken / text balance query state
   const [queryText, setQueryText] = useState("");
+  const [queryBusy, setQueryBusy] = useState(false);
   const [queryAnswer, setQueryAnswer] = useState<string | null>(null);
+  const [matchedCustomerIds, setMatchedCustomerIds] = useState<
+    string[] | null
+  >(null);
   const [disambiguationOptions, setDisambiguationOptions] = useState<
     CustomerRecord[]
   >([]);
@@ -216,7 +185,7 @@ export default function CustomerKhataTab({
         speakReadback(
           script,
           "hi-IN",
-          engineMode === "sarvam-cloud" ? "sarvam-cloud" : "local-zero-key",
+          voiceEngine,
           () => setBriefingSpeaking(true),
           () => setBriefingSpeaking(false)
         );
@@ -243,7 +212,7 @@ export default function CustomerKhataTab({
     if (!target) {
       const msg = `${customerName} par koi unpaid bill nahi mila.`;
       setQueryAnswer(msg);
-      speakReadback(msg, "hi-IN", "local-zero-key");
+      speakReadback(msg, "hi-IN", voiceEngine);
       return;
     }
 
@@ -262,7 +231,7 @@ export default function CustomerKhataTab({
       };
       const ans = `${target.customerName} ke ₹${payment.amountRupees.toLocaleString("en-IN")} jama hue (${payData.status}). Baaki: ₹${fromPaise(payData.balanceDuePaise).toLocaleString("en-IN")}.`;
       setQueryAnswer(ans);
-      speakReadback(ans, "hi-IN", "local-zero-key");
+      speakReadback(ans, "hi-IN", voiceEngine);
       await fetchLedger();
       onLedgerChanged?.();
       onNotifyToast?.(
@@ -287,6 +256,7 @@ export default function CustomerKhataTab({
     const q = (overrideText ?? queryText).trim();
     if (!q && !exactCustomerId) {
       setQueryAnswer(null);
+      setMatchedCustomerIds(null);
       setDisambiguationOptions([]);
       setPendingVoicePayment(null);
       return;
@@ -295,6 +265,7 @@ export default function CustomerKhataTab({
     if (exactCustomerId) {
       const group = customers.find((c) => c.customerId === exactCustomerId);
       setDisambiguationOptions([]);
+      setMatchedCustomerIds([exactCustomerId]);
       if (group) {
         if (pendingVoicePayment) {
           const payment = pendingVoicePayment;
@@ -309,9 +280,102 @@ export default function CustomerKhataTab({
         const billWord = group.billCount === 1 ? "bill" : "bills";
         const ans = `${group.customerName}: ₹${fromPaise(group.runningBalancePaise).toLocaleString("en-IN")} baaki (${group.billCount} ${billWord})`;
         setQueryAnswer(ans);
-        speakReadback(ans, "hi-IN", "local-zero-key");
+        speakReadback(ans, "hi-IN", voiceEngine);
         return;
       }
+    }
+
+    setQueryBusy(true);
+    try {
+      const apiRes = await fetch("/api/ledger/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: q,
+          customers,
+          bills,
+        }),
+      });
+      if (apiRes.ok) {
+        const data = (await apiRes.json()) as {
+          intent?: string;
+          answer?: string;
+          matchedCustomerIds?: string[];
+          needsDisambiguation?: boolean;
+          disambiguationOptions?: CustomerRecord[];
+          reminderBillId?: string;
+          paymentIntent?: {
+            amountPaise: number;
+            amountRupees: number;
+            mode: string;
+          } | null;
+        };
+
+        const ids = data.matchedCustomerIds || [];
+        setMatchedCustomerIds(ids.length > 0 ? ids : null);
+
+        if (data.needsDisambiguation && data.disambiguationOptions?.length) {
+          setPendingVoicePayment(
+            data.intent === "record_payment" ? data.paymentIntent || null : null
+          );
+          setDisambiguationOptions(data.disambiguationOptions);
+          setQueryAnswer(
+            data.answer || `Multiple customers match "${q}". Select below:`
+          );
+          return;
+        }
+
+        setDisambiguationOptions([]);
+
+        if (data.intent === "send_reminder" && data.reminderBillId) {
+          setPendingVoicePayment(null);
+          const target = bills.find((b) => b.id === data.reminderBillId);
+          if (target) {
+            const resolved = normalizeTargetLanguage(
+              target.customerLang || "hi"
+            );
+            setQueryAnswer(
+              data.answer || `Reminder ready for ${target.customerName}.`
+            );
+            setRemindBill(target);
+            setRemindTone("Gentle");
+            setRemindLang(resolved);
+            setRemindLangOverridden(false);
+            setNudgePreview(null);
+            setNudgeAudioNotice(null);
+            void dispatchNudgeRequest(target, "Gentle", resolved, false, true);
+            return;
+          }
+        }
+
+        if (
+          data.intent === "record_payment" &&
+          ids.length === 1 &&
+          data.paymentIntent
+        ) {
+          setPendingVoicePayment(null);
+          const group = customers.find((c) => c.customerId === ids[0]);
+          if (group) {
+            await recordVoicePaymentForCustomer(
+              group.customerId,
+              group.customerName,
+              data.paymentIntent
+            );
+            return;
+          }
+        }
+
+        setPendingVoicePayment(null);
+        const ans =
+          data.answer || `No saved customer found matching "${q}".`;
+        setQueryAnswer(ans);
+        speakReadback(ans, "hi-IN", voiceEngine);
+        return;
+      }
+    } catch {
+      // Offline / network fallback below using deterministic parser
+    } finally {
+      setQueryBusy(false);
     }
 
     const intent = detectLedgerIntent(q);
@@ -326,6 +390,7 @@ export default function CustomerKhataTab({
 
     if (intent.type === "daily_sale") {
       setPendingVoicePayment(null);
+      setMatchedCustomerIds(null);
       const todayIso = new Date().toISOString().slice(0, 10);
       const todaysTotal = bills
         .filter(
@@ -339,16 +404,41 @@ export default function CustomerKhataTab({
       const ans = `Aaj ki kul sale: ₹${fromPaise(todaysTotal).toLocaleString("en-IN")}`;
       setQueryAnswer(ans);
       setDisambiguationOptions([]);
-      speakReadback(ans, "hi-IN", "local-zero-key");
+      speakReadback(ans, "hi-IN", voiceEngine);
       return;
     }
 
     if (intent.type === "pending_summary") {
       setPendingVoicePayment(null);
+      setMatchedCustomerIds(null);
       const ans = `Kul pending udhaar: ₹${fromPaise(totalReceivablePaise).toLocaleString("en-IN")}`;
       setQueryAnswer(ans);
       setDisambiguationOptions([]);
-      speakReadback(ans, "hi-IN", "local-zero-key");
+      speakReadback(ans, "hi-IN", voiceEngine);
+      return;
+    }
+
+    if (intent.type === "top_debtors") {
+      setPendingVoicePayment(null);
+      const debtors = [...customers]
+        .filter((c) => c.runningBalancePaise > 0)
+        .sort((a, b) => b.runningBalancePaise - a.runningBalancePaise)
+        .slice(0, 3);
+      setMatchedCustomerIds(
+        debtors.length > 0 ? debtors.map((d) => d.customerId) : null
+      );
+      const ans =
+        debtors.length > 0
+          ? `Sabse zyada baaki: ${debtors
+              .map(
+                (d) =>
+                  `${d.customerName} (₹${fromPaise(d.runningBalancePaise).toLocaleString("en-IN")})`
+              )
+              .join(", ")}`
+          : "Koi pending udhaar nahi hai — sab clear hai.";
+      setQueryAnswer(ans);
+      setDisambiguationOptions([]);
+      speakReadback(ans, "hi-IN", voiceEngine);
       return;
     }
 
@@ -377,13 +467,14 @@ export default function CustomerKhataTab({
           ? `${intent.customerQuery} par koi pending udhaar nahi mila.`
           : "Koi pending udhaar nahi hai — sab clear hai.";
         setQueryAnswer(ans);
-        speakReadback(ans, "hi-IN", "local-zero-key");
+        speakReadback(ans, "hi-IN", voiceEngine);
         return;
       }
 
       const resolved = normalizeTargetLanguage(target.customerLang || "hi");
       const dueStr = fromPaise(target.balanceDuePaise).toLocaleString("en-IN");
       const ans = `Reminder ready for ${target.customerName} (₹${dueStr}).`;
+      setMatchedCustomerIds([target.customerId]);
       setQueryAnswer(ans);
       setRemindBill(target);
       setRemindTone("Gentle");
@@ -406,6 +497,7 @@ export default function CustomerKhataTab({
           amountRupees: intent.amountRupees,
           mode: intent.mode,
         });
+        setMatchedCustomerIds(match.matches.map((m) => m.id));
         setDisambiguationOptions(match.matches);
         setQueryAnswer(
           `Multiple customers match "${intent.customerQuery}". Select below to record ₹${intent.amountRupees.toLocaleString("en-IN")} (${intent.mode}):`
@@ -416,6 +508,7 @@ export default function CustomerKhataTab({
       setPendingVoicePayment(null);
       setDisambiguationOptions([]);
       if (match.exact) {
+        setMatchedCustomerIds([match.exact.id]);
         await recordVoicePaymentForCustomer(
           match.exact.id,
           match.exact.name,
@@ -424,6 +517,7 @@ export default function CustomerKhataTab({
         return;
       }
 
+      setMatchedCustomerIds(null);
       const ans = `No saved customer found matching "${intent.customerQuery}".`;
       setQueryAnswer(ans);
       return;
@@ -435,6 +529,7 @@ export default function CustomerKhataTab({
 
     const match = disambiguateCustomerMatches(searchName, customerRecords);
     if (match.needsDisambiguation) {
+      setMatchedCustomerIds(match.matches.map((m) => m.id));
       setDisambiguationOptions(match.matches);
       setQueryAnswer(
         `Multiple customers match "${searchName}". Select below:`
@@ -446,59 +541,39 @@ export default function CustomerKhataTab({
     if (match.exact) {
       const group = customers.find((c) => c.customerId === match.exact?.id);
       if (group) {
+        setMatchedCustomerIds([group.customerId]);
         const billWord = group.billCount === 1 ? "bill" : "bills";
         const ans = `${group.customerName}: ₹${fromPaise(group.runningBalancePaise).toLocaleString("en-IN")} baaki (${group.billCount} ${billWord})`;
         setQueryAnswer(ans);
-        speakReadback(ans, "hi-IN", "local-zero-key");
+        speakReadback(ans, "hi-IN", voiceEngine);
         return;
       }
     }
 
+    setMatchedCustomerIds(null);
     setQueryAnswer(`No saved customer found matching "${searchName}".`);
   };
 
+  const khataVoice = useVoiceCapture({
+    voiceEngine,
+    locale: "auto",
+    continuous: false,
+    withRms: false,
+    onTranscript: (spoken) => {
+      setQueryText(spoken);
+      void handleRunBalanceQuery(spoken);
+    },
+    onError: (msg) => {
+      onNotifyToast?.(msg);
+    },
+  });
+
   const handleVoiceBalanceQuery = () => {
-    if (typeof window === "undefined") return;
-    const SpeechRecCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => {
-          lang: string;
-          onresult: ((e: {
-            results: { [k: number]: { [s: number]: { transcript: string } } };
-          }) => void) | null;
-          start: () => void;
-        };
-        webkitSpeechRecognition?: new () => {
-          lang: string;
-          onresult: ((e: {
-            results: { [k: number]: { [s: number]: { transcript: string } } };
-          }) => void) | null;
-          start: () => void;
-        };
-      }
-    ).SpeechRecognition ||
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => {
-            lang: string;
-            onresult: ((e: {
-              results: { [k: number]: { [s: number]: { transcript: string } } };
-            }) => void) | null;
-            start: () => void;
-          };
-        }
-      ).webkitSpeechRecognition;
-    if (!SpeechRecCtor) return;
-    const rec = new SpeechRecCtor();
-    rec.lang = "hi-IN";
-    rec.onresult = (e) => {
-      const txt = e.results?.[0]?.[0]?.transcript || "";
-      if (txt.trim()) {
-        setQueryText(txt.trim());
-        handleRunBalanceQuery(txt.trim());
-      }
-    };
-    rec.start();
+    if (khataVoice.isListening) {
+      khataVoice.stop();
+      return;
+    }
+    void khataVoice.start();
   };
 
   const handleRecordPayment = async (e: React.FormEvent) => {
@@ -513,7 +588,11 @@ export default function CustomerKhataTab({
       const res = await fetch(`/api/bills/${payBill.id}/payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountRupees: rupees, mode: payMode }),
+        body: JSON.stringify({
+          amountPaise: toPaise(rupees),
+          mode: payMode,
+          billSnapshot: ledgerRowToClientBill(payBill),
+        }),
       });
       if (res.ok) {
         const name = payBill.customerName;
@@ -566,9 +645,18 @@ export default function CustomerKhataTab({
           gstEnabled: parsed.bill.gstEnabled,
           advancePct: parsed.bill.advancePct,
           parentBillId: scopeBill.id,
+          parentBillSnapshot: ledgerRowToClientBill(scopeBill),
         }),
       });
-      if (!saveRes.ok) return;
+      if (!saveRes.ok) {
+        const errData = (await saveRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        onNotifyToast?.(
+          errData.error || "Could not create Scope v2 revision."
+        );
+        return;
+      }
       const saved = (await saveRes.json()) as { bill?: LedgerBillRow };
       if (saved.bill?.id) {
         const detailRes = await fetch(`/api/bills/${saved.bill.id}`);
@@ -608,6 +696,7 @@ export default function CustomerKhataTab({
           langOverridden: isOverride,
           preview: true,
           synthesizeAudio: playAudio,
+          billSnapshot: ledgerRowToClientBill(targetBill),
         }),
       });
       if (res.ok) {
@@ -633,7 +722,7 @@ export default function CustomerKhataTab({
             void speakReadback(
               msg,
               ttsLocale,
-              "local-zero-key",
+              voiceEngine,
               () => setNudgeSpeaking(true),
               () => setNudgeSpeaking(false),
               {
@@ -699,11 +788,31 @@ export default function CustomerKhataTab({
     );
   };
 
-  const filteredCustomers = queryText.trim()
-    ? customers.filter((c) =>
-        c.customerName.toLowerCase().includes(queryText.trim().toLowerCase())
-      )
-    : customers;
+  const filteredCustomers =
+    matchedCustomerIds && matchedCustomerIds.length > 0
+      ? customers.filter((c) => matchedCustomerIds.includes(c.customerId))
+      : queryText.trim()
+        ? (() => {
+            const det = detectLedgerIntent(queryText.trim());
+            const q =
+              "customerQuery" in det && det.customerQuery
+                ? det.customerQuery
+                : queryText.trim();
+            const records: CustomerRecord[] = customers.map((c) => ({
+              id: c.customerId,
+              name: c.customerName,
+              phone: c.phone,
+              preferredLang: c.preferredLang || "en",
+              preferredLangExplicit: c.preferredLangExplicit,
+              createdAt: "",
+            }));
+            const m = disambiguateCustomerMatches(q, records);
+            const matchedSet = new Set(m.matches.map((x) => x.id));
+            return matchedSet.size > 0
+              ? customers.filter((c) => matchedSet.has(c.customerId))
+              : customers;
+          })()
+        : customers;
 
   const displayCustomers =
     filteredCustomers.length > 0 ? filteredCustomers : customers;
@@ -755,24 +864,42 @@ export default function CustomerKhataTab({
             <input
               type="text"
               value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder='Ask: "Ramesh ji ka kitna baaki hai?"'
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setQueryText(nextVal);
+                if (!nextVal.trim()) {
+                  setMatchedCustomerIds(null);
+                  setQueryAnswer(null);
+                  setDisambiguationOptions([]);
+                }
+              }}
+              placeholder='Ask AI: "रमेश जी का कितना बाकी है?" or "Who owes most?"'
               className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
             />
           </div>
           <button
             type="button"
+            disabled={khataVoice.isProcessing || queryBusy}
             onClick={handleVoiceBalanceQuery}
-            aria-label="Speak ledger query"
-            className="min-h-12 min-w-12 flex items-center justify-center rounded-xl border border-slate-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            aria-label={
+              khataVoice.isListening
+                ? "Stop voice ledger query"
+                : "Speak ledger query"
+            }
+            className={`min-h-12 min-w-12 flex items-center justify-center rounded-xl border transition disabled:opacity-50 ${
+              khataVoice.isListening
+                ? "border-rose-500 bg-rose-600 text-white animate-pulse"
+                : "border-slate-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            }`}
           >
             <Mic className="h-4 w-4" />
           </button>
           <button
             type="submit"
-            className="min-h-12 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 text-xs font-extrabold text-white"
+            disabled={queryBusy}
+            className="min-h-12 rounded-xl bg-slate-900 hover:bg-slate-800 px-3.5 text-xs font-extrabold text-white disabled:opacity-50"
           >
-            Ask
+            {queryBusy ? "..." : "Ask"}
           </button>
         </form>
 
@@ -904,17 +1031,25 @@ export default function CustomerKhataTab({
                               🚩 {bill.disputeReason}
                             </p>
                           )}
-                          {isSuperseded && bill.supersededByBillId && (
-                            <p className="text-[11px] font-semibold text-slate-500 mt-1">
-                              Replaced by newer revision{" "}
-                              <Link
-                                href={`/verify/${encodeURIComponent(bill.supersededByBillId)}`}
-                                className="text-blue-700 hover:underline font-bold"
-                              >
-                                View latest →
-                              </Link>
-                            </p>
-                          )}
+                          {isSuperseded && bill.supersededByBillId && (() => {
+                            const latestRow = bills.find(
+                              (b) => b.id === bill.supersededByBillId
+                            );
+                            const latestHref = latestRow
+                              ? `/verify/${encodeURIComponent(latestRow.id)}?d=${encodePortableBillParam(ledgerRowToClientBill(latestRow))}`
+                              : `/verify/${encodeURIComponent(bill.supersededByBillId)}`;
+                            return (
+                              <p className="text-[11px] font-semibold text-slate-500 mt-1">
+                                Replaced by newer revision{" "}
+                                <Link
+                                  href={latestHref}
+                                  className="text-blue-700 hover:underline font-bold"
+                                >
+                                  View latest →
+                                </Link>
+                              </p>
+                            );
+                          })()}
                           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                             <p className="text-xs text-slate-500">
                               {bill.docType} v{bill.version} · #{bill.shortSeal}
@@ -931,7 +1066,7 @@ export default function CustomerKhataTab({
                               </button>
                             )}
                             <Link
-                              href={`/verify/${encodeURIComponent(bill.id)}`}
+                              href={`/verify/${encodeURIComponent(bill.id)}?d=${encodePortableBillParam(ledgerRowToClientBill(bill))}`}
                               className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-700 hover:underline"
                             >
                               Sign-Off <ExternalLink className="h-3 w-3" />

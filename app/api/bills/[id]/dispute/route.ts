@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { disputeBillInLedger, LedgerConflictError } from "@/lib/ledgerService";
+import {
+  disputeBillInLedger,
+  ensureBillSnapshotInLedger,
+  LedgerConflictError,
+} from "@/lib/ledgerService";
+import type { Bill } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -9,17 +14,20 @@ export async function POST(
 ) {
   const { id } = await context.params;
 
-  let body: { reason?: string } = {};
+  let body: { reason?: string; billSnapshot?: Bill } = {};
   try {
     const raw = await req.text();
     if (raw.trim()) {
-      body = JSON.parse(raw) as { reason?: string };
+      body = JSON.parse(raw) as { reason?: string; billSnapshot?: Bill };
     }
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
   try {
+    if (body.billSnapshot && body.billSnapshot.id === id) {
+      ensureBillSnapshotInLedger(body.billSnapshot);
+    }
     const bill = disputeBillInLedger(id, body.reason || "");
     if (!bill) {
       return NextResponse.json({ error: "Bill not found." }, { status: 404 });

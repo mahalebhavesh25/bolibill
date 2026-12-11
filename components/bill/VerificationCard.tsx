@@ -21,30 +21,20 @@ import {
   buildVerificationSealData,
   buildWhatsAppShareUrl,
   downloadBillPdf,
+  encodePortableBillParam,
 } from "@/lib/exportHelpers";
-import { translateBillViaApi } from "@/lib/translateBridge";
+import {
+  getBilingualBillLabels,
+  translateBillViaApi,
+} from "@/lib/translateBridge";
+import { useVoiceCapture } from "@/lib/useVoiceCapture";
 import LineItemRow from "./LineItemRow";
 import BottomSheet from "@/components/ui/BottomSheet";
-
-interface SpeechRecSimple {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: {
-    results: {
-      length: number;
-      [k: number]: { isFinal: boolean; [s: number]: { transcript: string } };
-    };
-  }) => void) | null;
-  onerror: ((e: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
 
 interface VerificationCardProps {
   bill: Bill;
   profile: BusinessProfile;
+  voiceEngine?: "local-zero-key" | "sarvam-cloud";
   appliedCorrections: string[];
   customerMatches?: CustomerRecord[];
   lastModifiedItemId?: string | null;
@@ -73,6 +63,7 @@ const BUYER_LANG_OPTIONS: Array<{ code: TargetLanguage; label: string }> = [
 export default function VerificationCard({
   bill,
   profile,
+  voiceEngine = "local-zero-key",
   appliedCorrections,
   customerMatches = [],
   lastModifiedItemId = null,
@@ -105,9 +96,6 @@ export default function VerificationCard({
 
   // Speak Fix state
   const [fixText, setFixText] = useState("");
-  const [liveFixText, setLiveFixText] = useState("");
-  const [fixNotice, setFixNotice] = useState<string | null>(null);
-  const [isRecordingFix, setIsRecordingFix] = useState(false);
 
   // Dispatch & PDF state
   const [customerPhone, setCustomerPhone] = useState("");
@@ -116,35 +104,6 @@ export default function VerificationCard({
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [wisprText, setWisprText] = useState("");
   const [wisprBusy, setWisprBusy] = useState(false);
-
-  const fixRecRef = useRef<SpeechRecSimple | null>(null);
-  const fixFinalRef = useRef("");
-  const fixInterimRef = useRef("");
-  const fixCommittedRef = useRef(false);
-  const fixErroredRef = useRef(false);
-  const fixHasSpokenRef = useRef(false);
-  const fixSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
-  const fixSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearFixTimers = () => {
-    if (fixSilenceTimerRef.current) {
-      clearTimeout(fixSilenceTimerRef.current);
-      fixSilenceTimerRef.current = null;
-    }
-    if (fixSafetyTimerRef.current) {
-      clearTimeout(fixSafetyTimerRef.current);
-      fixSafetyTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      clearFixTimers();
-      fixRecRef.current?.stop();
-    };
-  }, []);
 
   // Reset phase to 1 ONLY when loading another unconfirmed bill ID
   useEffect(() => {
@@ -224,116 +183,24 @@ export default function VerificationCard({
     onTriggerUndoToast?.(`Heard: "${spokenFix}"`, snapshot);
   };
 
+  const speakFixVoice = useVoiceCapture({
+    voiceEngine,
+    locale: bill.language,
+    continuous: true,
+    withRms: false,
+    silenceTimeoutMs: 3500,
+    noSpeechTimeoutMs: 12000,
+    onTranscript: (spoken) => {
+      void triggerFixWithUndo(spoken);
+    },
+  });
+
   const handleSpeakFixMic = () => {
-    if (isRecordingFix) {
-      clearFixTimers();
-      fixRecRef.current?.stop();
-      setIsRecordingFix(false);
+    if (speakFixVoice.isListening) {
+      speakFixVoice.stop();
       return;
     }
-
-    clearFixTimers();
-    setFixNotice(null);
-    setLiveFixText("");
-    fixFinalRef.current = "";
-    fixInterimRef.current = "";
-    fixCommittedRef.current = false;
-    fixErroredRef.current = false;
-    fixHasSpokenRef.current = false;
-
-    if (typeof window === "undefined") return;
-    const SpeechRecCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => SpeechRecSimple;
-        webkitSpeechRecognition?: new () => SpeechRecSimple;
-      }
-    ).SpeechRecognition ||
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => SpeechRecSimple;
-        }
-      ).webkitSpeechRecognition;
-
-    if (!SpeechRecCtor) {
-      setFixNotice(
-        "Mic SpeechRecognition unavailable here — type or tap an example fix below."
-      );
-      return;
-    }
-
-    try {
-      const rec = new SpeechRecCtor();
-      rec.lang = bill.language;
-      rec.continuous = true;
-      rec.interimResults = true;
-
-      rec.onresult = (e) => {
-        let finalText = "";
-        let interimText = "";
-        for (let i = 0; i < e.results.length; i++) {
-          const r = e.results[i];
-          const text = r?.[0]?.transcript || "";
-          if (r?.isFinal) finalText += text + " ";
-          else interimText += text + " ";
-        }
-        fixFinalRef.current = finalText.trim();
-        fixInterimRef.current = interimText.trim();
-        const combined =
-          `${fixFinalRef.current} ${fixInterimRef.current}`.trim();
-        setLiveFixText(combined);
-
-        if (combined) {
-          if (!fixHasSpokenRef.current) {
-            fixHasSpokenRef.current = true;
-            if (fixSafetyTimerRef.current) {
-              clearTimeout(fixSafetyTimerRef.current);
-              fixSafetyTimerRef.current = null;
-            }
-          }
-          if (fixSilenceTimerRef.current) {
-            clearTimeout(fixSilenceTimerRef.current);
-          }
-          fixSilenceTimerRef.current = setTimeout(() => {
-            rec.stop();
-          }, 3500);
-        }
-      };
-
-      rec.onerror = (e) => {
-        clearFixTimers();
-        fixErroredRef.current = true;
-        setIsRecordingFix(false);
-        setFixNotice(
-          e?.error === "no-speech"
-            ? "Kuch sunai nahi diya — phir bolein ya neeche type karein."
-            : `Mic issue (${e?.error || "blocked"}) — type or tap an example fix below.`
-        );
-      };
-
-      rec.onend = () => {
-        clearFixTimers();
-        setIsRecordingFix(false);
-        const spoken = `${fixFinalRef.current} ${fixInterimRef.current}`.trim();
-        if (spoken && !fixCommittedRef.current) {
-          fixCommittedRef.current = true;
-          setLiveFixText("");
-          void triggerFixWithUndo(spoken);
-        } else if (!spoken && !fixErroredRef.current) {
-          setFixNotice("No speech captured — speak closer or type below.");
-        }
-      };
-
-      fixRecRef.current = rec;
-      setIsRecordingFix(true);
-      rec.start();
-      fixSafetyTimerRef.current = setTimeout(() => {
-        if (!fixHasSpokenRef.current) rec.stop();
-      }, 12000);
-    } catch {
-      clearFixTimers();
-      setIsRecordingFix(false);
-      setFixNotice("Could not start mic — type or tap an example below.");
-    }
+    void speakFixVoice.start();
   };
 
   const handleManualFixSubmit = (e: React.FormEvent) => {
@@ -405,6 +272,7 @@ export default function VerificationCard({
           body: JSON.stringify({
             preferredLang: lang,
             langOverridden: true,
+            billSnapshot: activeTarget,
           }),
         }).catch(() => {});
       }
@@ -449,18 +317,36 @@ export default function VerificationCard({
   const handleDownloadPdf = async () => {
     setPdfBusy(true);
     try {
-      await downloadBillPdf(bill, profile, {
-        dualLanguage: true,
+      let billForPdf: Bill = { ...bill, customerLang };
+      if (
+        customerLang !== "en" &&
+        billForPdf.items.some((it) => !it.translatedName)
+      ) {
+        const translated = await translateBillViaApi({
+          items: billForPdf.items,
+          sourceLang: billForPdf.language,
+          targetLang: customerLang,
+        });
+        billForPdf = { ...billForPdf, items: translated.items };
+      }
+      await downloadBillPdf(billForPdf, profile, {
+        dualLanguage: customerLang !== "en",
         customerLang,
       });
-      onNotifyToast?.("Downloaded bilingual PDF!");
+      onNotifyToast?.(
+        `Downloaded bilingual PDF (${getBilingualBillLabels(customerLang).languageName})!`
+      );
     } finally {
       setPdfBusy(false);
     }
   };
 
   const handleWhatsAppShare = () => {
-    const url = buildWhatsAppShareUrl(bill, profile, customerPhone);
+    const url = buildWhatsAppShareUrl(
+      { ...bill, customerLang },
+      profile,
+      customerPhone
+    );
     window.open(url, "_blank", "noopener,noreferrer");
     onNotifyToast?.(
       customerPhone.replace(/\D/g, "").length === 10
@@ -901,7 +787,7 @@ export default function VerificationCard({
               </button>
 
               <Link
-                href={`/verify/${encodeURIComponent(bill.id)}`}
+                href={`/verify/${encodeURIComponent(bill.id)}?d=${encodePortableBillParam(bill)}`}
                 className="min-h-12 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-extrabold text-xs flex items-center justify-center gap-1.5"
               >
                 <span>🔐</span>
@@ -952,9 +838,7 @@ export default function VerificationCard({
       <BottomSheet
         isOpen={activeSheet === "speakfix"}
         onClose={() => {
-          clearFixTimers();
-          fixRecRef.current?.stop();
-          setIsRecordingFix(false);
+          speakFixVoice.cancel();
           setActiveSheet(null);
         }}
         title="🎙️ Speak Fix (Single-Line Edit)"
@@ -963,28 +847,31 @@ export default function VerificationCard({
         <div className="space-y-3.5">
           <button
             type="button"
+            disabled={speakFixVoice.isProcessing}
             onClick={handleSpeakFixMic}
-            className={`min-h-12 w-full rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 transition ${
-              isRecordingFix
+            className={`min-h-12 w-full rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 transition disabled:opacity-60 ${
+              speakFixVoice.isListening
                 ? "bg-rose-600 text-white animate-pulse"
                 : "bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm"
             }`}
           >
             <Mic className="h-4 w-4" />
-            {isRecordingFix
-              ? "Listening... Tap to Apply Fix"
-              : "Tap to Speak Correction"}
+            {speakFixVoice.isProcessing
+              ? "Transcribing correction..."
+              : speakFixVoice.isListening
+                ? "Listening... Tap to Apply Fix"
+                : "Tap to Speak Correction"}
           </button>
 
-          {(isRecordingFix || liveFixText) && (
+          {(speakFixVoice.isListening || speakFixVoice.liveTranscript) && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
-              {liveFixText || "Listening for fix... speak now"}
+              {speakFixVoice.liveTranscript || "Listening for fix... speak now"}
             </div>
           )}
 
-          {fixNotice && (
+          {speakFixVoice.error && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-              {fixNotice}
+              {speakFixVoice.error}
             </div>
           )}
 
@@ -1111,95 +998,173 @@ export default function VerificationCard({
       </BottomSheet>
 
       {/* 4. Bilingual PDF + UPI QR Preview Sheet */}
-      <BottomSheet
-        isOpen={activeSheet === "pdf"}
-        onClose={() => setActiveSheet(null)}
-        title="📄 Bilingual Parchi PDF Preview"
-      >
-        <div className="space-y-4">
-          <div className="border-2 border-slate-300 rounded-2xl p-4 bg-white space-y-3">
-            <div className="flex justify-between items-start border-b border-slate-200 pb-2 gap-2">
-              <div>
-                <div className="text-sm font-extrabold text-slate-900">
-                  {profile.businessName.toUpperCase()}
-                </div>
-                <div className="text-[10px] text-slate-500">
-                  {profile.city || "Shirpur"} · UPI: {profile.upiId}
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-mono font-bold shrink-0">
-                {bill.docType.toUpperCase()} v{bill.version}
-              </span>
-            </div>
+      {(() => {
+        const pdfLabels = getBilingualBillLabels(customerLang);
+        const isDual = customerLang !== "en";
+        const docNative =
+          bill.docType === "Estimate"
+            ? pdfLabels.estimateNative
+            : pdfLabels.invoiceNative;
 
-            <div className="text-xs">
-              <strong>To:</strong> {bill.customerName} (
-              {customerLang.toUpperCase()} + EN)
-            </div>
-
-            <div className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-300 text-xs">
-              {bill.items.map((it) => (
-                <div key={it.id} className="py-2 flex justify-between gap-2">
-                  <span>
-                    {it.translatedName || it.name} ({it.qty} {it.unit})
-                  </span>
-                  <span className="font-mono font-bold tabular-nums">
-                    {it.rateSource === "tbd"
-                      ? "TBD"
-                      : `₹${it.subtotal.toLocaleString("en-IN")}`}
-                  </span>
+        return (
+          <BottomSheet
+            isOpen={activeSheet === "pdf"}
+            onClose={() => setActiveSheet(null)}
+            title="📄 Bilingual Parchi PDF Preview"
+          >
+            <div className="space-y-4">
+              <div className="border-2 border-slate-300 rounded-2xl p-4 bg-white space-y-3">
+                <div className="flex justify-between items-start border-b border-slate-200 pb-2 gap-2">
+                  <div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      {profile.businessName.toUpperCase()}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {profile.city || "Shirpur"} · UPI: {profile.upiId}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-mono font-bold block">
+                      {bill.docType.toUpperCase()} v{bill.version}
+                    </span>
+                    {isDual && docNative && (
+                      <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+                        {docNative}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              ))}
-            </div>
 
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-extrabold text-slate-900">
-                  Grand Total:{" "}
-                  <span className="font-mono">
-                    ₹{bill.grandTotal.toLocaleString("en-IN")}
-                  </span>
+                <div className="text-xs">
+                  <strong>
+                    To{isDual && pdfLabels.customerNative ? ` (${pdfLabels.customerNative})` : ""}:
+                  </strong>{" "}
+                  {bill.customerName} (
+                  {isDual ? `EN + ${pdfLabels.languageName}` : "English"})
                 </div>
-                {bill.advancePct > 0 && (
-                  <div className="text-xs text-emerald-800 font-bold">
-                    Advance Due: ₹{bill.advanceAmount.toLocaleString("en-IN")}
+
+                {isDual && (
+                  <div className="flex justify-between text-[10px] font-bold text-slate-500 bg-slate-50 px-2 py-1 rounded">
+                    <span>Item / {pdfLabels.colItemNative}</span>
+                    <span>Amount / {pdfLabels.colAmountNative}</span>
                   </div>
                 )}
-                <div className="text-[10px] font-mono text-slate-400 mt-1 inline-flex items-center gap-1">
-                  <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                  SHA-256: {hashDisplay}
+
+                <div className="divide-y divide-dashed divide-slate-300 border-y border-dashed border-slate-300 text-xs">
+                  {bill.items.map((it) => {
+                    const showDualRow =
+                      isDual &&
+                      it.translatedName &&
+                      it.translatedName !== it.name;
+                    const unitDisplay =
+                      isDual && it.translatedUnit && it.translatedUnit !== it.unit
+                        ? `${it.unit} / ${it.translatedUnit}`
+                        : it.unit;
+
+                    return (
+                      <div key={it.id} className="py-2 flex justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900 block">
+                            {isDual ? it.translatedName || it.name : it.name} (
+                            {it.qty} {unitDisplay})
+                          </span>
+                          {showDualRow && (
+                            <span className="text-[10px] text-slate-500 block">
+                              {it.name}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono font-bold tabular-nums shrink-0">
+                          {it.rateSource === "tbd"
+                            ? "TBD"
+                            : `₹${it.subtotal.toLocaleString("en-IN")}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] text-slate-600">
+                      Subtotal
+                      {isDual && pdfLabels.subtotalNative
+                        ? ` (${pdfLabels.subtotalNative})`
+                        : ""}
+                      :{" "}
+                      <span className="font-mono font-semibold">
+                        ₹{bill.subtotal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="text-xs font-extrabold text-slate-900 mt-0.5">
+                      Grand Total
+                      {isDual && pdfLabels.grandTotalNative
+                        ? ` (${pdfLabels.grandTotalNative})`
+                        : ""}
+                      :{" "}
+                      <span className="font-mono">
+                        ₹{bill.grandTotal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    {bill.advancePct > 0 && (
+                      <div className="text-xs text-emerald-800 font-bold">
+                        Advance Due
+                        {isDual && pdfLabels.advanceNative
+                          ? ` (${pdfLabels.advanceNative})`
+                          : ""}
+                        : ₹{bill.advanceAmount.toLocaleString("en-IN")}
+                      </div>
+                    )}
+                    <div className="text-[10px] font-mono text-slate-400 mt-1 inline-flex items-center gap-1">
+                      <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                      SHA-256: {hashDisplay}
+                    </div>
+                  </div>
+
+                  {qrUrl && (
+                    <div className="p-1.5 border border-slate-900 rounded-lg shrink-0">
+                      <img
+                        src={qrUrl}
+                        alt={`UPI QR for ${profile.upiId}`}
+                        className="h-16 w-16"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-[10px] text-slate-400 border-t border-slate-100 pt-2 space-y-0.5">
+                  <p>
+                    {bill.docType === "Estimate"
+                      ? "Note: Estimate valid for 7 days. Material rates subject to market change. Made by voice on BoliBill."
+                      : "Made by voice in 15 sec on BoliBill."}
+                  </p>
+                  {bill.docType === "Estimate" &&
+                    isDual &&
+                    pdfLabels.estimateValidityNative && (
+                      <p className="text-amber-800/80 font-medium">
+                        {pdfLabels.estimateValidityNative}
+                      </p>
+                    )}
                 </div>
               </div>
 
-              {qrUrl && (
-                <div className="p-1.5 border border-slate-900 rounded-lg shrink-0">
-                  <img
-                    src={qrUrl}
-                    alt={`UPI QR for ${profile.upiId}`}
-                    className="h-16 w-16"
-                  />
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={pdfBusy}
+                className="min-h-12 w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+              >
+                <FileDown className="h-4 w-4" />
+                {pdfBusy
+                  ? "Generating PDF..."
+                  : isDual
+                    ? `Download Bilingual PDF (EN + ${pdfLabels.lang.toUpperCase()})`
+                    : "Download English PDF"}
+              </button>
             </div>
-
-            <p className="text-[10px] text-slate-400 border-t border-slate-100 pt-2">
-              {bill.docType === "Estimate"
-                ? "Note: Estimate valid for 7 days. Material rates subject to market change. Made by voice on BoliBill."
-                : "Made by voice in 15 sec on BoliBill."}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleDownloadPdf()}
-            disabled={pdfBusy}
-            className="min-h-12 w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
-          >
-            <FileDown className="h-4 w-4" />
-            {pdfBusy ? "Generating PDF..." : "Download Bilingual PDF"}
-          </button>
-        </div>
-      </BottomSheet>
+          </BottomSheet>
+        );
+      })()}
     </div>
   );
 }

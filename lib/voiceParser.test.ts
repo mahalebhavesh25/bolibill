@@ -9,6 +9,7 @@ import {
   normalizeIndianNumbers,
   parseConfirmationCommand,
   recalculateBill,
+  transliterateIndicToLatin,
 } from "./voiceParser";
 import type { CustomerRecord } from "./types";
 
@@ -495,5 +496,40 @@ describe("Multilingual Auto-Detection: detectTranscriptLanguage()", () => {
     expect(selfFixGst.bill.gstEnabled).toBe(true);
     expect(selfFixGst.bill.grandTotal).toBe(24190);
     expect(selfFixGst.bill.advanceAmount).toBe(12095);
+  });
+
+  it("resolves Devanagari & Indic Khata queries like 'रमेश जी का कितना बाकी है?' and matches SQLite customers", () => {
+    expect(transliterateIndicToLatin("अमित")).toBe("amit");
+    expect(transliterateIndicToLatin("पाटील")).toBe("patil");
+    expect(transliterateIndicToLatin("कुलकर्णी")).toBe("kulakarni");
+    expect(transliterateIndicToLatin("ರಮೇಶ್")).toBe("ramesh");
+    expect(transliterateIndicToLatin("ரமேஷ்")).toBe("ramesh");
+
+    expect(detectLedgerIntent("रमेश जी का कितना बाकी है?")).toEqual({
+      type: "customer_balance",
+      customerQuery: "Ramesh ji",
+    });
+    expect(detectLedgerIntent("अमित का कितना बाकी है?")).toEqual({
+      type: "customer_balance",
+      customerQuery: "Amit",
+    });
+    expect(detectLedgerIntent("पाटील यांचे किती बाकी आहे?")).toEqual({
+      type: "customer_balance",
+      customerQuery: "Patil ji",
+    });
+    expect(detectLedgerIntent("सबसे ज्यादा बाकी किसका है?")).toEqual({
+      type: "top_debtors",
+    });
+
+    const records: CustomerRecord[] = [
+      { id: "c_ram", name: "Ramesh Sharma", phone: null, preferredLang: "hi", createdAt: "" },
+      { id: "c_pat", name: "Patil ji", phone: null, preferredLang: "mr", createdAt: "" },
+      { id: "c_amit", name: "Amit Verma", phone: null, preferredLang: "en", createdAt: "" },
+      { id: "c_kul", name: "Anand Kulkarni", phone: null, preferredLang: "mr", createdAt: "" },
+    ];
+    expect(disambiguateCustomerMatches("रमेश जी", records).exact?.id).toBe("c_ram");
+    expect(disambiguateCustomerMatches("पाटील", records).exact?.id).toBe("c_pat");
+    expect(disambiguateCustomerMatches("अमित", records).exact?.id).toBe("c_amit");
+    expect(disambiguateCustomerMatches("कुलकर्णी", records).exact?.id).toBe("c_kul");
   });
 });

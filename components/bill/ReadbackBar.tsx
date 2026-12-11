@@ -1,24 +1,9 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { Mic, RotateCcw, VolumeX } from "lucide-react";
 import { parseConfirmationCommand } from "@/lib/voiceParser";
-
-interface SpeechRecLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: {
-    results: {
-      length: number;
-      [k: number]: { isFinal: boolean; [s: number]: { transcript: string } };
-    };
-  }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
+import { useVoiceCapture } from "@/lib/useVoiceCapture";
 
 interface ReadbackBarProps {
   readbackText: string;
@@ -45,85 +30,38 @@ export default function ReadbackBar({
   onUndoCommand,
   onVoiceFixCommand,
 }: ReadbackBarProps) {
-  const [isListeningConfirm, setIsListeningConfirm] = useState(false);
   const [lastCmdLabel, setLastCmdLabel] = useState<string | null>(null);
-  const recRef = useRef<SpeechRecLike | null>(null);
-  const transcriptRef = useRef("");
 
-  useEffect(() => {
-    return () => {
-      recRef.current?.stop();
-    };
-  }, []);
+  const voiceCapture = useVoiceCapture({
+    voiceEngine,
+    locale: language,
+    continuous: false,
+    withRms: false,
+    onTranscript: (spoken) => {
+      const cmd = parseConfirmationCommand(spoken);
+      if (cmd === "confirm") {
+        setLastCmdLabel(`Confirmed: "${spoken}"`);
+        onConfirmCommand();
+      } else if (cmd === "undo") {
+        setLastCmdLabel(`Undo: "${spoken}"`);
+        onUndoCommand();
+      } else {
+        setLastCmdLabel(`Fix: "${spoken}"`);
+        onVoiceFixCommand(spoken);
+      }
+    },
+    onError: (msg) => {
+      setLastCmdLabel(msg);
+    },
+  });
 
   const handleHandsFreeToggle = () => {
-    if (isListeningConfirm) {
-      recRef.current?.stop();
-      setIsListeningConfirm(false);
+    if (voiceCapture.isListening) {
+      voiceCapture.stop();
       return;
     }
-
-    if (typeof window === "undefined") return;
-    const SpeechRecCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => SpeechRecLike;
-        webkitSpeechRecognition?: new () => SpeechRecLike;
-      }
-    ).SpeechRecognition ||
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: new () => SpeechRecLike;
-        }
-      ).webkitSpeechRecognition;
-
-    if (!SpeechRecCtor) {
-      setLastCmdLabel("Mic unavailable — tap Haan or Confirm Bill →");
-      return;
-    }
-
-    try {
-      const rec = new SpeechRecCtor();
-      rec.lang = language;
-      rec.continuous = false;
-      rec.interimResults = true;
-      transcriptRef.current = "";
-
-      rec.onresult = (e) => {
-        let txt = "";
-        for (let i = 0; i < e.results.length; i++) {
-          txt += (e.results[i]?.[0]?.transcript || "") + " ";
-        }
-        transcriptRef.current = txt.trim();
-      };
-
-      rec.onerror = () => {
-        setIsListeningConfirm(false);
-      };
-
-      rec.onend = () => {
-        setIsListeningConfirm(false);
-        const spoken = transcriptRef.current.trim();
-        if (!spoken) return;
-        const cmd = parseConfirmationCommand(spoken);
-        if (cmd === "confirm") {
-          setLastCmdLabel(`Confirmed: "${spoken}"`);
-          onConfirmCommand();
-        } else if (cmd === "undo") {
-          setLastCmdLabel(`Undo: "${spoken}"`);
-          onUndoCommand();
-        } else {
-          setLastCmdLabel(`Fix: "${spoken}"`);
-          onVoiceFixCommand(spoken);
-        }
-      };
-
-      recRef.current = rec;
-      setIsListeningConfirm(true);
-      setLastCmdLabel(null);
-      rec.start();
-    } catch {
-      setIsListeningConfirm(false);
-    }
+    setLastCmdLabel(null);
+    void voiceCapture.start();
   };
 
   if (!readbackText.trim()) return null;
@@ -212,16 +150,19 @@ export default function ReadbackBar({
         <button
           type="button"
           onClick={handleHandsFreeToggle}
+          disabled={voiceCapture.isProcessing}
           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-            isListeningConfirm
+            voiceCapture.isListening
               ? "bg-rose-500 text-white animate-pulse"
               : "text-emerald-300 hover:bg-emerald-900/70"
           }`}
         >
           <Mic className="h-3 w-3" />
-          {isListeningConfirm
-            ? 'Listening ("Haan"/"Undo")...'
-            : "Eyes-free approval:"}
+          {voiceCapture.isProcessing
+            ? "Transcribing..."
+            : voiceCapture.isListening
+              ? 'Listening ("Haan"/"Undo")...'
+              : "Eyes-free approval:"}
         </button>
 
         <div className="flex items-center gap-1.5">

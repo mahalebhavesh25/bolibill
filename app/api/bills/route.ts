@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getConfiguredApiKey } from "@/lib/env";
 import {
   createBillInLedger,
+  ensureBillSnapshotInLedger,
   LedgerConflictError,
   listBillsFromLedger,
   logPilotEvent,
 } from "@/lib/ledgerService";
-import type { BillItem, DocType } from "@/lib/types";
+import type { Bill, BillItem, DocType } from "@/lib/types";
 import { parseVoiceBill } from "@/lib/voiceParser";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
       paidPaise?: number;
       version?: number;
       parentBillId?: string | null;
+      parentBillSnapshot?: Bill;
       allowDraft?: boolean;
       timeToBillMs?: number;
     };
@@ -79,6 +81,14 @@ export async function POST(req: NextRequest) {
         { error: "Provide items or a spoken transcript to create a bill." },
         { status: 400 }
       );
+    }
+
+    if (
+      body.parentBillId &&
+      body.parentBillSnapshot &&
+      body.parentBillSnapshot.id === body.parentBillId
+    ) {
+      ensureBillSnapshotInLedger(body.parentBillSnapshot);
     }
 
     const bill = createBillInLedger({

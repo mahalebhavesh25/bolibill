@@ -1,6 +1,11 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { approveBillWithSeal, LedgerConflictError } from "@/lib/ledgerService";
+import {
+  approveBillWithSeal,
+  ensureBillSnapshotInLedger,
+  LedgerConflictError,
+} from "@/lib/ledgerService";
+import type { Bill } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +14,12 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  let body: { approvedBy?: string; phone?: string; ipHash?: string } = {};
+  let body: {
+    approvedBy?: string;
+    phone?: string;
+    ipHash?: string;
+    billSnapshot?: Bill;
+  } = {};
   try {
     const raw = await req.text();
     if (raw.trim()) {
@@ -35,6 +45,9 @@ export async function POST(
 
   let result;
   try {
+    if (body.billSnapshot && body.billSnapshot.id === id) {
+      ensureBillSnapshotInLedger(body.billSnapshot);
+    }
     result = approveBillWithSeal(id, approverLabel);
   } catch (err) {
     if (err instanceof LedgerConflictError) {

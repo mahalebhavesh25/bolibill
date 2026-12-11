@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  ensureBillSnapshotInLedger,
+  LedgerConflictError,
+} from "@/lib/ledgerService";
+import type { Bill } from "@/lib/types";
+import {
   processInboundWhatsAppPayload,
   processUpiPaymentWebhook,
 } from "@/lib/webhookHandlers";
@@ -14,6 +19,7 @@ export async function POST(req: NextRequest) {
       transcript?: string;
       amountPaise?: number;
       phone?: string;
+      billSnapshot?: Bill;
     };
 
     if (body.action === "whatsapp_voice_note") {
@@ -40,6 +46,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "upi_payment_received") {
+      if (body.billSnapshot && body.billId && body.billSnapshot.id === body.billId) {
+        ensureBillSnapshotInLedger(body.billSnapshot);
+      }
       const result = await processUpiPaymentWebhook({
         billId: body.billId,
         amountPaise: body.amountPaise,
@@ -66,6 +75,12 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   } catch (err) {
+    if (err instanceof LedgerConflictError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code, ...(err.meta || {}) },
+        { status: 409 }
+      );
+    }
     const message = err instanceof Error ? err.message : "Sandbox simulation error.";
     const status = message.includes("not found") ? 404 : 400;
     return NextResponse.json({ error: message }, { status });

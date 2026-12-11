@@ -53,9 +53,11 @@ async function callSarvamStt(
     ? "wav"
     : cleanMime.includes("mp4") || cleanMime.includes("m4a")
       ? "m4a"
-      : cleanMime.includes("ogg")
-        ? "ogg"
-        : "webm";
+      : cleanMime.includes("aac")
+        ? "aac"
+        : cleanMime.includes("ogg")
+          ? "ogg"
+          : "webm";
 
   const keyterms = getTopTradeKeyterms(50);
 
@@ -200,6 +202,16 @@ export async function POST(req: NextRequest) {
       }
 
       const audioBytes = await file.arrayBuffer();
+      if (audioBytes.byteLength < 100) {
+        return NextResponse.json(
+          {
+            mode: "local-zero-key",
+            fallbackReason: "Empty audio recording received",
+          },
+          { status: 200 }
+        );
+      }
+
       const sttRes = await callSarvamStt(
         apiKey,
         audioBytes,

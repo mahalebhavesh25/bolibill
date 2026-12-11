@@ -64,8 +64,11 @@ export default function WorkspaceSheets({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
+      const data = (await res.json().catch(() => ({}))) as {
+        bill?: LedgerBillRow;
+        error?: string;
+      };
       if (res.ok) {
-        const data = (await res.json()) as { bill?: LedgerBillRow };
         onSandboxMutated();
         onClose();
         onNavigateTab?.("bot");
@@ -78,7 +81,11 @@ export default function WorkspaceSheets({
             `⚡ UPI payment reconciled → ${data.bill?.status || "PAID"}!`
           );
         }
+      } else {
+        onNotifyToast?.(data.error || "Sandbox simulation failed.");
       }
+    } catch {
+      onNotifyToast?.("Network issue running sandbox simulation.");
     } finally {
       setSimBusy(null);
     }

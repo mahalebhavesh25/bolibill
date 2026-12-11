@@ -222,9 +222,8 @@ const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
   [/जी\s+का|यांचे|यांचा/g, "ji ka"],
   [/जी\s+की/g, "ji ki"],
   [/(?<![\u0900-\u097F])जी(?![\u0900-\u097F])/g, "ji"],
-  [/(?<![\u0900-\u097F])के(?![\u0900-\u097F])/g, "ke"],
-  [/(?<![\u0900-\u097F])का(?![\u0900-\u097F])/g, "ka"],
-  [/(?<![\u0900-\u097F])की(?![\u0900-\u097F])/g, "ki"],
+  [/(?<![\u0900-\u097F])(?:सर|भाऊ|भाई|साहेब)(?![\u0900-\u097F])/g, "ji"],
+  [/(?<![\u0900-\u097F])(?:के|की|का|यांचे|यांचा|यांची)(?![\u0900-\u097F])/g, "ka"],
   [/और/g, "aur"],
   [/नहीं/g, "nahi"],
   [/कर\s*दो/g, "kar do"],
@@ -251,21 +250,144 @@ const DEVANAGARI_VOCAB: Array<[RegExp, string]> = [
   [/भावेश/g, "Bhavesh"],
   [/रमेश/g, "Ramesh"],
   [/सुरेश/g, "Suresh"],
-  [/(?<![\u0900-\u097F])ने(?![\u0900-\u097F])/g, "ne"],
-  [/(?<![\u0900-\u097F])किया(?![\u0900-\u097F])/g, "kiya"],
-  [/(?<![\u0900-\u097F])(?:जमा|दिया|दिए)(?![\u0900-\u097F])/g, "jama"],
-  [/(?<![\u0900-\u097F])बाकी(?![\u0900-\u097F])/g, "baaki"],
-  [/(?<![\u0900-\u097F])आज(?![\u0900-\u097F])/g, "aaj"],
-  [/(?<![\u0900-\u097F])कुल(?![\u0900-\u097F])/g, "kul"],
-  [/(?<![\u0900-\u097F])सेल(?![\u0900-\u097F])/g, "sale"],
-  [/(?<![\u0900-\u097F])(?:हां|हाँ)(?![\u0900-\u097F])/g, "haan"],
   [/सही\s*है/g, "sahi hai"],
   [/ठीक\s*है|ठिक\s*है/g, "theek hai"],
   [/भेज\s*दो/g, "bhej do"],
   [/वापस\s*करो/g, "wapas karo"],
+  [/सबसे\s*(?:ज्यादा|ज़्यादा|अधिक)/g, "sabse zyada"],
+  [/(?<![\u0900-\u097F])ने(?![\u0900-\u097F])/g, "ne"],
+  [/(?<![\u0900-\u097F])(?:को|यांना|ला)(?![\u0900-\u097F])/g, "ko"],
+  [/(?<![\u0900-\u097F])से(?![\u0900-\u097F])/g, "se"],
+  [/(?<![\u0900-\u097F])किया(?![\u0900-\u097F])/g, "kiya"],
+  [/(?<![\u0900-\u097F])(?:जमा|दिया|दिए|दिलं|दिले)(?![\u0900-\u097F])/g, "jama"],
+  [/(?<![\u0900-\u097F])(?:बाकी|बकाया|बाकीचे)(?![\u0900-\u097F])/g, "baaki"],
+  [/(?<![\u0900-\u097F])(?:उधार|उधारी)(?![\u0900-\u097F])/g, "udhaar"],
+  [/(?<![\u0900-\u097F])(?:कितना|कितनी|कितने|किती)(?![\u0900-\u097F])/g, "kitna"],
+  [/(?<![\u0900-\u097F])(?:है|हैं|आहे|आहेत)(?![\u0900-\u097F])/g, "hai"],
+  [/(?<![\u0900-\u097F])आज(?![\u0900-\u097F])/g, "aaj"],
+  [/(?<![\u0900-\u097F])कुल(?![\u0900-\u097F])/g, "kul"],
+  [/(?<![\u0900-\u097F])(?:सेल|बिक्री|कमाई|धंदा)(?![\u0900-\u097F])/g, "sale"],
+  [/(?<![\u0900-\u097F])हिसाब(?![\u0900-\u097F])/g, "hisaab"],
+  [/(?<![\u0900-\u097F])(?:रिमाइंडर|रिमाइंड)(?![\u0900-\u097F])/g, "reminder"],
+  [/(?<![\u0900-\u097F])(?:भेजो|भेजें|भेजना|पाठवा)(?![\u0900-\u097F])/g, "bhejo"],
+  [/(?<![\u0900-\u097F])(?:किसका|किसकी|किसके|किस|कोणाचे|कोणाला)(?![\u0900-\u097F])/g, "kis"],
+  [/(?<![\u0900-\u097F])पैसे(?![\u0900-\u097F])/g, "paise"],
+  [/(?<![\u0900-\u097F])(?:हां|हाँ)(?![\u0900-\u097F])/g, "haan"],
   [/पिछला/g, "pichla"],
   [/[।॥]+/g, ","],
 ];
+
+const INDIC_INDEPENDENT_VOWELS: Record<string, string> = {
+  // Devanagari
+  "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
+  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o", "ऍ": "e",
+  // Kannada
+  "ಅ": "a", "ಆ": "a", "ಇ": "i", "ಈ": "i", "ಉ": "u", "ಊ": "u", "ಋ": "ri",
+  "ಎ": "e", "ಏ": "e", "ಐ": "ai", "ಒ": "o", "ಓ": "o", "ಔ": "au",
+  // Tamil
+  "அ": "a", "ஆ": "a", "இ": "i", "ஈ": "i", "உ": "u", "ஊ": "u",
+  "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au",
+};
+
+const INDIC_CONSONANTS: Record<string, string> = {
+  // Devanagari
+  "क": "k", "क़": "k", "ख": "kh", "ख़": "kh", "ग": "g", "ग़": "g", "घ": "gh", "ङ": "n",
+  "च": "ch", "छ": "chh", "ज": "j", "ज़": "z", "झ": "jh", "ञ": "n",
+  "ट": "t", "ठ": "th", "ड": "d", "ड़": "r", "ढ": "dh", "ढ़": "rh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "फ़": "f", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  // Kannada
+  "ಕ": "k", "ಖ": "kh", "ಗ": "g", "ಘ": "gh", "ಙ": "n",
+  "ಚ": "ch", "ಛ": "chh", "ಜ": "j", "ಝ": "jh", "ಞ": "n",
+  "ಟ": "t", "ಠ": "th", "ಡ": "d", "ಢ": "dh", "ಣ": "n",
+  "ತ": "t", "ಥ": "th", "ದ": "d", "ಧ": "dh", "ನ": "n",
+  "ಪ": "p", "ಫ": "ph", "ಬ": "b", "ಭ": "bh", "ಮ": "m",
+  "ಯ": "y", "ರ": "r", "ಲ": "l", "ಳ": "l", "ವ": "v",
+  "ಶ": "sh", "ಷ": "sh", "ಸ": "s", "ಹ": "h",
+  // Tamil
+  "க": "k", "ங": "n", "ச": "ch", "ஜ": "j", "ஞ": "n",
+  "ட": "t", "ண": "n", "த": "t", "ந": "n", "ன": "n",
+  "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ற": "r",
+  "ல": "l", "ள": "l", "ழ": "zh", "வ": "v",
+  "ஶ": "sh", "ஷ": "sh", "ஸ": "s", "ஹ": "h",
+};
+
+const INDIC_MATRAS: Record<string, string> = {
+  // Devanagari
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
+  "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e",
+  // Kannada
+  "ಾ": "a", "ಿ": "i", "ೀ": "i", "ು": "u", "ೂ": "u", "ೃ": "ri",
+  "ೆ": "e", "ೇ": "e", "ೈ": "ai", "ೊ": "o", "ೋ": "o", "ೌ": "au",
+  // Tamil
+  "ா": "a", "ி": "i", "ீ": "i", "ு": "u", "ூ": "u",
+  "ெ": "e", "ே": "e", "ை": "ai", "ொ": "o", "ோ": "o", "ௌ": "au",
+};
+
+const INDIC_HALANTS = new Set(["्", "್", "்"]);
+const INDIC_NASALS = new Set(["ं", "ँ", "ಂ", "ಃ", "ஂ"]);
+const INDIC_NUKTA = new Set(["़"]);
+
+/**
+ * Deterministically transliterates Devanagari, Kannada, and Tamil script words into
+ * phonetic Latin so arbitrary customer names (e.g. "अमित", "पाटील", "ರಮೇಶ್", "ரமேஷ்")
+ * match saved SQLite customers in Zero-Key mode.
+ */
+export function transliterateIndicToLatin(input: string): string {
+  const src = String(input || "")
+    .replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] || d)
+    .replace(/[೦-೯]/g, (d) => String(d.charCodeAt(0) - 0x0ce6))
+    .replace(/[௦-௯]/g, (d) => String(d.charCodeAt(0) - 0x0be6));
+
+  let out = "";
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (INDIC_NUKTA.has(ch)) continue;
+    if (INDIC_NASALS.has(ch)) {
+      out += "n";
+      continue;
+    }
+    if (ch in INDIC_INDEPENDENT_VOWELS) {
+      out += INDIC_INDEPENDENT_VOWELS[ch];
+      continue;
+    }
+    if (ch in INDIC_CONSONANTS) {
+      // Combine consonant + nukta if present
+      let cons = INDIC_CONSONANTS[ch];
+      if (src[i + 1] && INDIC_NUKTA.has(src[i + 1])) {
+        const pair = ch + src[i + 1];
+        if (pair in INDIC_CONSONANTS) cons = INDIC_CONSONANTS[pair];
+        i += 1;
+      }
+      const next = src[i + 1];
+      if (next && INDIC_HALANTS.has(next)) {
+        out += cons;
+        i += 1;
+        continue;
+      }
+      if (next && next in INDIC_MATRAS) {
+        out += cons + INDIC_MATRAS[next];
+        i += 1;
+        continue;
+      }
+      // Word-final schwa deletion when followed by space, punctuation, or EOS
+      const isWordEnd =
+        !next ||
+        !/[\u0900-\u097F\u0C80-\u0CFF\u0B80-\u0BFF]/.test(next);
+      out += isWordEnd && out.length > 0 && /[^\s]$/.test(out) ? cons : cons + "a";
+      continue;
+    }
+    if (ch in INDIC_MATRAS) {
+      out += INDIC_MATRAS[ch];
+      continue;
+    }
+    if (INDIC_HALANTS.has(ch)) continue;
+    out += ch;
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
 
 /**
  * Normalizes Devanagari digits and common Hindi/Marathi billing words into
@@ -1321,6 +1443,9 @@ export type LedgerIntent =
       type: "pending_summary";
     }
   | {
+      type: "top_debtors";
+    }
+  | {
       type: "send_reminder";
       customerQuery?: string;
     }
@@ -1333,7 +1458,13 @@ export type LedgerIntent =
  * before defaulting to new-bill extraction.
  */
 export function detectLedgerIntent(transcript: string): LedgerIntent {
-  const normalized = normalizeIndianNumbers(transcript).trim();
+  const preNormalized = normalizeIndianNumbers(transcript).trim();
+  const normalized = transliterateIndicToLatin(preNormalized)
+    .replace(/\b(?:eshtu|evvalavu|evalavu|kati)\b/gi, "kitna")
+    .replace(/\b(?:baki|bakki|niluvai|udri)\b/gi, "baaki")
+    .replace(/[?!।]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!normalized) return { type: "bill_parse" };
 
   // 1. Partial or full repayment:
@@ -1409,7 +1540,18 @@ export function detectLedgerIntent(transcript: string): LedgerIntent {
     };
   }
 
-  // 4. Overall pending summary: "Kitna udhaar baaki hai?"
+  // 4. Top debtors ranking: "Sabse zyada baaki kis par hai?", "Who owes the most?"
+  if (
+    (/\b(?:sabse\s+zyada|highest|top|maximum|max)\b.*\b(?:udhaar|udhar|baaki|baki|pending|due|owes?)\b/i.test(
+      normalized
+    ) ||
+      /\bwho\s+owes\s+(?:the\s+)?most\b/i.test(normalized)) &&
+    !/\b(?:banao|estimate|invoice)\b/i.test(normalized)
+  ) {
+    return { type: "top_debtors" };
+  }
+
+  // 5. Overall pending summary: "Kitna udhaar baaki hai?"
   if (
     /\b(?:kitna|total)\b.*\b(?:udhaar|udhar|baaki|baki|pending)\b/i.test(normalized) &&
     !/\b(?:banao|estimate|invoice)\b/i.test(normalized)
@@ -1451,9 +1593,32 @@ export function detectLedgerIntent(transcript: string): LedgerIntent {
   return { type: "bill_parse" };
 }
 
+function normalizeCustomerLookupKey(raw: string): {
+  latin: string;
+  phonetic: string;
+  skeleton: string;
+} {
+  const latin = transliterateIndicToLatin(normalizeDevanagariInput(raw))
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+(?:ji|sir|bhau|saheb|bhai|madam)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const phonetic = latin
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u")
+    .replace(/aa/g, "a")
+    .replace(/([a-z])\1+/g, "$1");
+  const skeleton = phonetic.replace(
+    /(?<=[bcdfghjklmnpqrstvwxyz])a(?=[bcdfghjklmnpqrstvwxyz])/g,
+    ""
+  );
+  return { latin, phonetic, skeleton };
+}
+
 /**
  * Resolves ambiguous spoken first names across multiple saved DB customers
- * (e.g. "Ramesh" -> ["Ramesh Sharma", "Ramesh Patil"]).
+ * (e.g. "Ramesh" or "रमेश जी" -> ["Ramesh Sharma", "Ramesh Patil"]).
  */
 export function disambiguateCustomerMatches(
   query: string,
@@ -1463,14 +1628,19 @@ export function disambiguateCustomerMatches(
   matches: CustomerRecord[];
   needsDisambiguation: boolean;
 } {
-  const cleanQuery = query.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
-  if (!cleanQuery) {
+  const qKey = normalizeCustomerLookupKey(query);
+  if (!qKey.latin) {
     return { matches: [], needsDisambiguation: false };
   }
 
   const forwardMatches = customers.filter((c) => {
-    const cname = c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
-    return cname.includes(cleanQuery);
+    const cKey = normalizeCustomerLookupKey(c.name);
+    return (
+      Boolean(cKey.latin) &&
+      (cKey.latin.includes(qKey.latin) ||
+        cKey.phonetic.includes(qKey.phonetic) ||
+        (qKey.skeleton.length >= 4 && cKey.skeleton.includes(qKey.skeleton)))
+    );
   });
 
   if (forwardMatches.length > 1) {
@@ -1488,16 +1658,21 @@ export function disambiguateCustomerMatches(
     };
   }
 
-  const exactMatch = customers.find(
-    (c) => c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim() === cleanQuery
-  );
+  const exactMatch = customers.find((c) => {
+    const cKey = normalizeCustomerLookupKey(c.name);
+    return cKey.latin === qKey.latin || cKey.phonetic === qKey.phonetic;
+  });
   if (exactMatch) {
     return { exact: exactMatch, matches: [exactMatch], needsDisambiguation: false };
   }
 
   const reverseMatches = customers.filter((c) => {
-    const cname = c.name.trim().toLowerCase().replace(/\s+ji$/i, "").trim();
-    return Boolean(cname) && cleanQuery.includes(cname);
+    const cKey = normalizeCustomerLookupKey(c.name);
+    return (
+      Boolean(cKey.latin) &&
+      (qKey.latin.includes(cKey.latin) ||
+        qKey.phonetic.includes(cKey.phonetic))
+    );
   });
 
   if (reverseMatches.length === 1) {
