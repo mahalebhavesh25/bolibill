@@ -61,7 +61,7 @@ All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `proc
 
 ---
 
-## Round 3 Hardened Architecture & 98 Automated Tests Proof
+## Round 3 Hardened Architecture & 99 Automated Tests Proof
 
 | Pillar | What Was Built (Round 3 Hardened Backend, 5-Lang UI & Webhooks) | Key Files / Endpoints |
 | :--- | :--- | :--- |
@@ -71,7 +71,7 @@ All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `proc
 | **`F4`/`F5` 5-Lang UI, Canvas Indic PDFs & TTS** | Full 5-language Owner UI (`lib/i18n.ts`), high-DPI `<canvas>` Indic shaping (`NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf`), smart `resolvePdfLanguagePair()`, SHA-256 `shortSeal` + QR on PDFs, `bulbul:v4-flash` fallback chain, SQLite telemetry + health check | `lib/i18n.ts`, `public/fonts/`, `lib/exportHelpers.ts`, `/api/voice`, `/api/metrics`, `/api/health`, `/api/profile` |
 | **`AB4`/`AB2` Keyterm STT & Language Bridge** | Top-50 SQLite material keyterm biasing for Sarvam `saaras:v4` (`codemix`, `language_code: "unknown"` in `auto` mode) and 5-language (`en`/`hi`/`mr`/`kn`/`ta`) numeric-locked translation bridge + per-customer `preferred_lang` memory | `lib/tradeVocabulary.ts`, `lib/translateBridge.ts`, `POST /api/parse`, `POST /api/translate` |
 | **`AB1`/`AB3`/`AB5` WhatsApp Bot, Sign-Off & UPI** | Two-way Meta WhatsApp Cloud API bot (`wamid` dedupe, `X-Hub-Signature-256` HMAC, outbox backoff `30s * 2^n`), Buyer Scope Sign-Off & Dispute (`/approve`, `/dispute`), Razorpay/UPI HMAC reconciliation & 5-language cooldown nudges | `/api/whatsapp/webhook`, `/api/whatsapp/messages`, `/api/bills/[id]/approve`, `/api/bills/[id]/dispute`, `/api/payments/webhook`, `/api/nudges/dispatch` |
-| **`F0` CI & Automated Benchmark** | **98 passing Vitest tests across 10 files** covering pan-India dialects, Indic scripts, fractions, i18n, ledger intents, SHA-256 seals, `Rate TBD` / overpayment `409` gates, HMAC auth, and zero-key API fallbacks + GitHub Actions CI | `.github/workflows/ci.yml`, `lib/*.test.ts`, `app/api/*.test.ts` |
+| **`F0` CI & Automated Benchmark** | **99 passing Vitest tests across 10 files** covering pan-India dialects, Indic scripts, fractions, i18n, ledger intents, SHA-256 seals, `Rate TBD` / overpayment `409` gates, HMAC auth, and zero-key API fallbacks + GitHub Actions CI | `.github/workflows/ci.yml`, `lib/*.test.ts`, `app/api/*.test.ts` |
 
 ---
 
@@ -80,7 +80,7 @@ All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `proc
 ```bash
 npm install
 npx tsc --noEmit # TypeScript type verification (0 errors)
-npm test         # Runs 98 Vitest tests across 10 files (parser, i18n, integrity, rate-memory, translation, PDF & APIs)
+npm test         # Runs 99 Vitest tests across 10 files (parser, i18n, integrity, rate-memory, translation, PDF & APIs)
 npm run build    # Production Next.js build
 npm run dev      # Starts dev server on http://localhost:3000
 ```

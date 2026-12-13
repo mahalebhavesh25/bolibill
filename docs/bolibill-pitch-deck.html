@@ -719,51 +719,56 @@
         <p class="slide-subtitle">High-frequency daily revenue workflow across urban and semi-urban India.</p>
       </header>
 
-      <div class="content-area" style="gap: 18px;">
+      <div class="content-area" style="gap: 16px;">
         <div class="grid-3">
           <div class="card-emerald">
-            <div class="card-label">Macro Base</div>
-            <div class="metric-big">63M+</div>
-            <p class="card-text">
-              India has 63M+ MSMEs and tens of millions of informal service operators.
+            <div class="card-label">Macro Base (Dec 2026 Udyam + UAP)</div>
+            <div class="metric-big">103.9M+</div>
+            <p class="card-text" style="font-size: 13.5px;">
+              India has 10.39 Cr registered MSMEs; &gt;90% accept UPI, yet <strong>46.2%</strong> remain offline and <strong>52.6%</strong> lack usable tools.
             </p>
           </div>
 
           <div class="card-slate">
             <div class="card-label-light">Serviceable Addressable Market (SAM)</div>
             <div class="metric-big">15–20M</div>
-            <p class="card-text">
-              Active WhatsApp + UPI micro-contractors and local trade suppliers who issue quotes and bills daily but remain locked out of English desktop SaaS.
+            <p class="card-text" style="font-size: 13.5px;">
+              WhatsApp + UPI micro-contractors &amp; local trade suppliers issuing <strong>5–15 quotes, bills &amp; follow-ups daily</strong>.
             </p>
           </div>
 
           <div class="card-amber">
-            <div class="card-label-amber">Daily Frequency</div>
-            <div class="metric-big" style="color: #b45309;">5–15 / day</div>
-            <p class="card-text">
-              Quotes, bills, and payment follow-ups sent every day — zero motivation problem because it directly drives cash collection.
+            <div class="card-label-amber">High Ticket Size &amp; Frequency</div>
+            <div class="metric-big" style="color: #b45309;">₹15K–₹50K+</div>
+            <p class="card-text" style="font-size: 13.5px;">
+              Per-job ticket sizes make scope haggling painful and drive immediate conversion to <strong>₹149/mo Pro</strong> over ₹100 kirana tabs.
             </p>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-label">Primary Target User &amp; Secondary Beneficiaries</div>
+            <div class="card-label">Target Users &amp; Beneficiaries</div>
             <ul class="list-clean" style="margin-top: 8px;">
-              <li>
-                <strong>Primary Target User:</strong> Urban and semi-urban independent contractors, home-service technicians, and local B2B trade suppliers across Tier 1, 2, and 3 India (painters, electricians, plumbers, carpenters, AC technicians, caterers, hardware and building-material dealers).
+              <li style="font-size: 13.8px;">
+                <strong>Primary:</strong> Painters, electricians, plumbers, carpenters, AC techs, caterers, and hardware/paint supply counters across Tier 1–3 India.
               </li>
-              <li>
-                <strong>Secondary Beneficiaries:</strong> Tens of millions of Indian households, small builders, and shop owners who receive clear itemized quotes instead of vague verbal estimates.
+              <li style="font-size: 13.8px;">
+                <strong>Secondary:</strong> Millions of homeowners and small builders paying via clean digital parchis &amp; UPI QR instead of vague verbal quotes.
               </li>
             </ul>
           </div>
 
           <div class="card">
-            <div class="card-label">Frequency &amp; Zero Motivation Problem</div>
-            <p class="card-text" style="margin-top: 8px; font-size: 15px;">
-              Active operators send 5 to 15 quotes, bills, and payment follow-ups every day. Because BoliBill directly accelerates job conversion and cash collection, users have an immediate financial incentive to open it daily.
-            </p>
+            <div class="card-label">Competitive Edge vs. Vyapar, Tally &amp; Khatabook</div>
+            <ul class="list-clean" style="margin-top: 8px;">
+              <li style="font-size: 13.8px;">
+                <strong>Incumbents:</strong> Built for shop counters (English keyboards, 500-SKU catalogs, seller-only ledgers).
+              </li>
+              <li style="font-size: 13.8px;">
+                <strong>BoliBill Moat:</strong> Owns the two-sided site loop — 15s voice quote, <span class="code-chip">Revised v2</span> Scope-Lock, bilingual buyer <span class="code-chip">/verify</span> portal &amp; auto-UPI.
+              </li>
+            </ul>
           </div>
         </div>
       </div>
@@ -786,18 +791,18 @@
       <div class="content-area" style="gap: 14px;">
         <div class="grid-2">
           <div class="card" style="display: flex; flex-direction: column; gap: 12px;">
-            <div class="card-label">Dual-Mode Cloud + Zero-Key SQLite Architecture</div>
+            <div class="card-label">Built In-House vs. Pluggable Cloud APIs</div>
             <div style="padding: 13px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0;">
-              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">Zero-Key Docker &amp; SQLite Core (<span class="code-chip">local-zero-key</span>)</div>
+              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">100% Owned Core (<span class="code-chip">local-zero-key</span> Docker &amp; SQLite)</div>
               <p class="card-text" style="font-size: 13px;">
-                Embedded 8-table <span class="code-chip">node:sqlite</span> (<span class="code-chip">/app/data/bolibill.db</span> or <span class="code-chip">/tmp</span> fallback) + Web Speech / Wispr Flow + deterministic <span class="code-chip">lib/voiceParser.ts</span> + high-DPI Canvas Indic PDFs + <span class="code-chip">AB0</span> Webhook Sandbox.
+                8-table <span class="code-chip">node:sqlite</span> ledger, deterministic Hinglish/Indic parser &amp; transliterator, integer-paise math, <span class="code-chip">Rate Memory</span>, <span class="code-chip">Revised v2</span> diff engine, Canvas Indic PDF shaper, &amp; <span class="code-chip">AB0</span> Webhook Sandbox.
               </p>
             </div>
 
             <div style="padding: 13px; border-radius: 10px; background: #f8fafc; border: 1px solid #cbd5e1;">
-              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">Optional Hybrid AI Stack (Sarvam + Gemini + Webhooks)</div>
+              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">Optional Pluggable AI (Zero Lock-In)</div>
               <p class="card-text" style="font-size: 13px;">
-                Routes voice capture (<span class="code-chip">lib/useVoiceCapture.ts</span>) through <strong>Sarvam</strong> <span class="code-chip">saaras:v4</span> (top-50 keyterms) &amp; <span class="code-chip">bulbul:v4-flash</span> TTS, plus <strong>Gemini Flash-Lite</strong> for structured JSON extraction and Khata AI Search.
+                <strong>Sarvam</strong> <span class="code-chip">saaras:v4</span> (top-50 keyterms) &amp; <span class="code-chip">bulbul:v4-flash</span> TTS + <strong>Gemini Flash-Lite</strong> JSON extraction &amp; Khata search — degrades cleanly to Web Speech + Wispr Flow.
               </p>
             </div>
           </div>
@@ -821,7 +826,7 @@
         <div class="card-emerald" style="padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
           <span class="badge badge-light-emerald">Verified Build Proof</span>
           <span style="font-size: 13px; font-weight: 700; color: #064e3b;">
-            66 TS/TSX files (23,068 lines) · 19 API routes · 8 SQLite tables · 98/98 Vitest tests passing (10 files) · Zero-Key Docker verified
+            66 TS/TSX files · 19 API routes · 8 SQLite tables · 99/99 Vitest tests passing (10 files) · Zero-Key Docker verified
           </span>
         </div>
       </div>
@@ -912,60 +917,71 @@
     <section class="slide slide-light">
       <div class="top-accent"></div>
       <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Red-Team Risk Audit</div>
-        <h2 class="slide-title">KEY RISKS &amp; HONEST LIMITATIONS</h2>
-        <p class="slide-subtitle">Real India-native failure modes identified upfront—with concrete product guardrails.</p>
+        <div class="eyebrow"><span class="eyebrow-dot"></span>Red-Team Risk Audit &amp; Honest Unknowns</div>
+        <h2 class="slide-title">KEY RISKS, MITIGATIONS &amp; WHAT WE DON&apos;T KNOW YET</h2>
+        <p class="slide-subtitle">Real India-native failure modes solved in Round 3 — plus honest field unknowns we are measuring next.</p>
       </header>
 
-      <div class="content-area">
+      <div class="content-area" style="gap: 14px;">
         <div class="grid-3">
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid #d97706;">
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #d97706;">
             <div>
               <div class="card-label-amber">Risk 1 · Financial Trust</div>
-              <div class="card-title">Numeric STT Errors Breaking Buyer Trust</div>
-              <p class="card-text" style="margin-top: 8px;">
-                Mishearing Rs. 14,000 as Rs. 40,000 in a noisy workshop can ruin a contractor’s customer relationship.
+              <div class="card-title" style="font-size: 16.5px;">Numeric STT Errors Breaking Buyer Trust</div>
+              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
+                Mishearing Rs. 14,000 as Rs. 40,000 in a noisy workshop breaks customer trust permanently.
               </p>
             </div>
-            <div class="card-emerald" style="margin-top: 18px; padding: 14px;">
-              <div class="card-label">Mitigation (Shipped in Round 3)</div>
-              <p class="card-text" style="font-size: 13px;">
-                Localized 5s readback, Rate Memory alerts (<span class="code-chip">Updated: ₹X → ₹Y</span>), server-side <span class="code-chip">Rate TBD</span> gate (<span class="code-chip">409</span>), SHA-256 tamper seals, multi-step Undo, and atomic UPI webhooks with overpayment guard.
+            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
+              <div class="card-label">Mitigation (Shipped)</div>
+              <p class="card-text" style="font-size: 12.5px;">
+                Localized 5s readback, Rate Memory alerts, <span class="code-chip">Rate TBD</span> <span class="code-chip">409</span> gate, SHA-256 seals, multi-step Undo, &amp; overpayment guard.
               </p>
             </div>
           </div>
 
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid #059669;">
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #059669;">
             <div>
               <div class="card-label">Risk 2 · Adoption &amp; Scope Friction</div>
-              <div class="card-title">Informal Cash Hesitation &amp; Mid-Job Haggling</div>
-              <p class="card-text" style="margin-top: 8px;">
-                Cash-first operators avoid tax-heavy apps, while verbal mid-job additions trigger end-of-job disputes.
+              <div class="card-title" style="font-size: 16.5px;">Cash Hesitation &amp; Mid-Job Haggling</div>
+              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
+                Cash-first operators avoid tax-heavy apps, while verbal mid-job extras trigger final disputes.
               </p>
             </div>
-            <div class="card-emerald" style="margin-top: 18px; padding: 14px;">
-              <div class="card-label">Mitigation (Shipped in Round 3)</div>
-              <p class="card-text" style="font-size: 13px;">
-                Estimates default to non-GST (7-day validity) in local SQLite, paired with public <span class="code-chip">/verify</span> buyer sign-off, dispute flags (<span class="code-chip">DISPUTED</span>), and <span class="code-chip">v1 → SUPERSEDED → v2</span> diffs.
+            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
+              <div class="card-label">Mitigation (Shipped)</div>
+              <p class="card-text" style="font-size: 12.5px;">
+                Non-GST Estimates by default (7-day validity) + buyer <span class="code-chip">/verify</span> sign-off, <span class="code-chip">DISPUTED</span> flag, &amp; <span class="code-chip">v1→v2</span> diffs.
               </p>
             </div>
           </div>
 
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid #0f172a;">
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #0f172a;">
             <div>
-              <div class="card-label" style="color: #334155;">Risk 3 · Multilingual &amp; Device Diversity</div>
-              <div class="card-title">Low-End Android Mic Locks &amp; Broken Indic PDFs</div>
-              <p class="card-text" style="margin-top: 8px;">
-                Web Speech degrades on non-Chrome mobile browsers, and jsPDF corrupts Devanagari/Kannada/Tamil conjuncts.
+              <div class="card-label" style="color: #334155;">Risk 3 · Multilingual &amp; Device Locks</div>
+              <div class="card-title" style="font-size: 16.5px;">Cheap Android Mics &amp; Broken Indic PDFs</div>
+              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
+                Dual-stream audio locks on low-end Androids, and jsPDF corrupts Devanagari/Kannada/Tamil glyphs.
               </p>
             </div>
-            <div class="card-emerald" style="margin-top: 18px; padding: 14px;">
-              <div class="card-label">Mitigation (Shipped in Round 3)</div>
-              <p class="card-text" style="font-size: 13px;">
-                Single-stream <span class="code-chip">MediaRecorder</span> + Wispr Flow dictation drawer, 5-lang Owner/Buyer UI, and high-DPI Canvas shaping with bundled Indic fonts.
+            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
+              <div class="card-label">Mitigation (Shipped)</div>
+              <p class="card-text" style="font-size: 12.5px;">
+                Single-stream <span class="code-chip">MediaRecorder</span> + Wispr drawer, 5-lang UI, &amp; high-DPI Canvas shaping with bundled Indic fonts.
               </p>
             </div>
           </div>
+        </div>
+
+        <div class="card-slate" style="padding: 13px 18px; display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;">
+          <div style="flex-shrink: 0;">
+            <span class="badge badge-amber">What We Don&apos;t Know Yet</span>
+          </div>
+          <p class="card-text" style="font-size: 13px; color: #e2e8f0; margin: 0;">
+            <strong>1) D30 Retention Beyond Shirpur:</strong> Will first-time novelty convert into a 5+/week habit across new cities? &nbsp;·&nbsp;
+            <strong>2) ₹149/mo Paid Conversion:</strong> True willingness-to-pay for Pro automated WhatsApp nudges across electrical vs. paint trades. &nbsp;·&nbsp;
+            <strong>3) Crowd Noise &amp; Meta Template SLA:</strong> Real-world SNR cutoff with simultaneous workers talking and Meta Business API approval cadence at scale.
+          </p>
         </div>
       </div>
 
@@ -995,9 +1011,9 @@
         <div class="grid-3">
           <div class="card">
             <span class="badge badge-light-emerald" style="margin-bottom: 10px;">Days 1–30</span>
-            <div class="card-title" style="font-size: 17px;">Phase 1 — Hyper-Local Super-Spreader Pilot</div>
+            <div class="card-title" style="font-size: 17px;">Phase 1 — Counter Super-Spreaders</div>
             <p class="card-text" style="font-size: 13.8px;">
-              Onboard 50 local paint, hardware, and electrical supply counters across 2 Tier-2/Tier-1 hubs (e.g., Solapur/Pune and Bengaluru) using countertop QR standees. Each hardware dealer interacts with 30–50 visiting contractors weekly, acting as a high-trust super-spreader.
+              Onboard 50 paint, hardware &amp; electrical counters across Solapur/Pune &amp; Bengaluru with QR standees (30–50 contractors/counter/wk → <strong>1,000+ active in 90d</strong>).
             </p>
           </div>
 
@@ -1074,9 +1090,9 @@
               </p>
             </div>
             <div>
-              <div class="card-title" style="font-size: 16px; color: #ffffff;">SQLite Ledger, Buyer Portal &amp; 98 Automated Tests</div>
+              <div class="card-title" style="font-size: 16px; color: #ffffff;">SQLite Ledger, Buyer Portal &amp; 99 Automated Tests</div>
               <p class="card-text" style="font-size: 13.5px;">
-                Zero-login <span class="code-chip">/verify</span> sign-off &amp; dispute portal, SHA-256 scope seals, <span class="code-chip">Revised v2</span> supersession, Two-Way WhatsApp Bot + <span class="code-chip">AB0</span> Sandbox, and <strong>98/98</strong> passing Vitest tests.
+                Zero-login <span class="code-chip">/verify</span> sign-off &amp; dispute portal, SHA-256 scope seals, <span class="code-chip">Revised v2</span> supersession, Two-Way WhatsApp Bot + <span class="code-chip">AB0</span> Sandbox, and <strong>99/99</strong> passing Vitest tests.
               </p>
             </div>
           </div>

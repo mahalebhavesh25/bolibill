@@ -120,26 +120,46 @@ export default function BoliBillHomePage() {
   // Floating Toast + persistent Undo history stack
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<Bill | null>(null);
-  const [billHistory, setBillHistory] = useState<Bill[]>([]);
+  const [billHistory, setBillHistory] = useState<
+    Array<{ bill: Bill; phase: 1 | 2; ts: number }>
+  >([]);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const toastTimerRef = useRef<number | null>(null);
 
-  const pushBillHistory = useCallback((snapshot?: Bill | null) => {
-    if (!snapshot) return;
-    setBillHistory((prev) => {
-      const last = prev[prev.length - 1];
-      if (
-        last &&
-        last.id === snapshot.id &&
-        last.updatedAt === snapshot.updatedAt &&
-        last.grandTotal === snapshot.grandTotal &&
-        last.items.length === snapshot.items.length
-      ) {
-        return prev;
-      }
-      return [...prev.slice(-14), snapshot];
-    });
-  }, []);
+  const pushBillHistory = useCallback(
+    (snapshot?: Bill | null, phase: 1 | 2 = 1, coalesceBurst = false) => {
+      if (!snapshot) return;
+      const now = Date.now();
+      setBillHistory((prev) => {
+        const last = prev[prev.length - 1];
+        if (
+          last &&
+          last.bill.id === snapshot.id &&
+          last.phase === phase &&
+          last.bill.grandTotal === snapshot.grandTotal &&
+          last.bill.items.length === snapshot.items.length &&
+          last.bill.gstEnabled === snapshot.gstEnabled &&
+          last.bill.advancePct === snapshot.advancePct &&
+          last.bill.docType === snapshot.docType &&
+          last.bill.customerName === snapshot.customerName
+        ) {
+          return prev;
+        }
+        if (
+          coalesceBurst &&
+          last &&
+          last.bill.id === snapshot.id &&
+          last.phase === phase &&
+          now - last.ts < 600
+        ) {
+          // Keep the initial pre-burst snapshot so 1 Undo reverts the whole field edit
+          return prev;
+        }
+        return [...prev.slice(-14), { bill: snapshot, phase, ts: now }];
+      });
+    },
+    []
+  );
 
   const ownerLang: TargetLanguage = profile.defaultLang || "en";
 
@@ -385,12 +405,15 @@ export default function BoliBillHomePage() {
 
   const presentParsedResult = useCallback(
     (result: ParseResult, toast?: string | null, snapshot?: Bill | null) => {
-      if (snapshot) {
-        pushBillHistory(snapshot);
+      if (snapshot && snapshot.id === result.bill.id) {
+        pushBillHistory(snapshot, 1);
+      } else {
+        setBillHistory([]);
+        setConfirmedPhaseSignal(null);
       }
       setLedgerVoiceBanner(null);
       setActiveBill(result.bill);
-      setReadbackText(result.readbackText);
+      setReadbackText(buildReadbackText(result.bill, ownerLang));
       setAppliedCorrections(result.appliedCorrections);
       if (result.bill.items[0]) {
         setLastModifiedItemId(result.bill.items[0].id);
@@ -776,10 +799,9 @@ export default function BoliBillHomePage() {
   const handleOpenRecentBill = (billId: string) => {
     const row = dbBills.find((b) => b.id === billId);
     if (!row) return;
-    if (activeBill) {
-      pushBillHistory(activeBill);
-    }
     const mapped = ledgerRowToClientBill(row);
+    setBillHistory([]);
+    setConfirmedPhaseSignal(null);
     setActiveBill(mapped);
     setReadbackText(buildReadbackText(mapped, ownerLang));
     setAppliedCorrections([]);
@@ -789,7 +811,12 @@ export default function BoliBillHomePage() {
 
   const handleUpdateBill = (updated: Bill) => {
     if (activeBill && activeBill !== updated) {
-      pushBillHistory(activeBill);
+      const currentPhase: 1 | 2 =
+        confirmedPhaseSignal?.billId === activeBill.id &&
+        confirmedPhaseSignal.phase === 2
+          ? 2
+          : 1;
+      pushBillHistory(activeBill, currentPhase, true);
     }
     setActiveBill(updated);
     setReadbackText(buildReadbackText(updated, ownerLang));
@@ -967,41 +994,61 @@ export default function BoliBillHomePage() {
     showToast("Create or simulate a bill first to open Buyer /verify page.");
   };
 
+  const canUndoActiveBill = Boolean(
+    undoSnapshot || (activeBill && billHistory.some((h) => h.bill.id === activeBill.id))
+  );
+
   const handleUndoToast = () => {
     stopSpeaking();
     setIsSpeaking(false);
 
-    const targetSnapshot =
-      undoSnapshot ||
-      (billHistory.length > 0 ? billHistory[billHistory.length - 1] : null);
+    const activeHistoryEntry =
+      activeBill && billHistory.length > 0
+        ? [...billHistory].reverse().find((h) => h.bill.id === activeBill.id) || null
+        : null;
 
-    if (targetSnapshot) {
-      setBillHistory((prev) => {
-        if (prev.length === 0) return prev;
-        const last = prev[prev.length - 1];
-        if (last.id === targetSnapshot.id && last.updatedAt === targetSnapshot.updatedAt) {
-          return prev.slice(0, -1);
-        }
-        return prev;
+    const targetBill = activeHistoryEntry?.bill || undoSnapshot;
+    const targetPhase: 1 | 2 = activeHistoryEntry?.phase || 1;
+
+    if (targetBill) {
+      if (activeHistoryEntry) {
+        setBillHistory((prev) => {
+          const idx = prev.lastIndexOf(activeHistoryEntry);
+          return idx >= 0 ? [...prev.slice(0, idx), ...prev.slice(idx + 1)] : prev;
+        });
+      }
+      if (activeBill) {
+        const changed = targetBill.items.find((it, idx) => {
+          const cur = activeBill.items[idx];
+          return (
+            !cur ||
+            cur.rate !== it.rate ||
+            cur.qty !== it.qty ||
+            cur.subtotal !== it.subtotal
+          );
+        });
+        if (changed) setLastModifiedItemId(changed.id);
+      }
+      setActiveBill(targetBill);
+      setReadbackText(buildReadbackText(targetBill, ownerLang));
+      setBills(upsertBill(targetBill));
+      setConfirmedPhaseSignal({
+        billId: targetBill.id,
+        phase: targetPhase,
+        tick: Date.now(),
       });
-      setActiveBill(targetSnapshot);
-      setReadbackText(buildReadbackText(targetSnapshot, ownerLang));
-      setBills(upsertBill(targetSnapshot));
-      setUndoSnapshot(null);
-      setUndoSecondsLeft(0);
-      showToast("↩ Reverted to previous bill state");
-      return;
-    }
-
-    if (activeBill) {
-      const discarded = activeBill;
-      setActiveBill(null);
-      setReadbackText("");
       setAppliedCorrections([]);
       setUndoSnapshot(null);
       setUndoSecondsLeft(0);
-      showToast("↩ Draft cleared", discarded);
+      showToast(
+        `↩ Reverted last change (₹${targetBill.grandTotal.toLocaleString("en-IN")})`
+      );
+      return;
     }
+
+    showToast(
+      "Nothing to undo yet — make a fix or edit an item first."
+    );
   };
 
   const handleSaveProfile = (updated: BusinessProfile) => {
@@ -1103,9 +1150,11 @@ export default function BoliBillHomePage() {
               stopSpeaking();
               setIsSpeaking(false);
               if (activeBill) {
+                const preConfirm = activeBill;
                 void handleConfirmAndPersist(activeBill).then((persisted) => {
                   if (persisted === null) return;
-                  const finalBill = persisted || activeBill;
+                  const finalBill = persisted || preConfirm;
+                  pushBillHistory(preConfirm, 1);
                   if (persisted) setActiveBill(persisted);
                   setConfirmedPhaseSignal({
                     billId: finalBill.id,
@@ -1117,6 +1166,7 @@ export default function BoliBillHomePage() {
               }
             }}
             onUndoCommand={handleUndoToast}
+            canUndo={canUndoActiveBill}
             onVoiceFixCommand={(spoken) => void handleApplyVoiceFix(spoken)}
             onOpenSheet={(sheet) => {
               if (sheet === "profile") setProfileModalOpen(true);
@@ -1189,11 +1239,28 @@ export default function BoliBillHomePage() {
                     onParseWisprTranscript={(txt) =>
                       handleTranscriptSubmit(txt)
                     }
-                    onTriggerUndoToast={(msg, snap) => showToast(msg, snap)}
+                    onPhaseChange={(nextPhase, confirmed, preConfirm) => {
+                      if (nextPhase === 2) {
+                        pushBillHistory(preConfirm || activeBill, 1);
+                      }
+                      setConfirmedPhaseSignal({
+                        billId: confirmed.id,
+                        phase: nextPhase,
+                        tick: Date.now(),
+                      });
+                    }}
+                    onTriggerUndoToast={(msg, snap) => {
+                      pushBillHistory(snap, 1);
+                      showToast(msg, snap);
+                    }}
                     onNotifyToast={(msg) => showToast(msg)}
                     onNewBill={() => {
                       stopSpeaking();
                       setIsSpeaking(false);
+                      setBillHistory([]);
+                      setUndoSnapshot(null);
+                      setUndoSecondsLeft(0);
+                      setConfirmedPhaseSignal(null);
                       setActiveBill(null);
                       setReadbackText("");
                       setAppliedCorrections([]);

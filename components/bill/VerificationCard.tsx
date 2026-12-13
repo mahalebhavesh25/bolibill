@@ -53,6 +53,7 @@ interface VerificationCardProps {
   ) => Promise<Bill | null | void> | void;
   onParseWisprTranscript?: (transcript: string) => void | Promise<void>;
   onNewBill: () => void;
+  onPhaseChange?: (phase: 1 | 2, bill: Bill, prevBill?: Bill) => void;
   onTriggerUndoToast?: (message: string, snapshot: Bill) => void;
   onNotifyToast?: (message: string) => void;
 }
@@ -80,6 +81,7 @@ export default function VerificationCard({
   onConfirmAndPersist,
   onParseWisprTranscript,
   onNewBill,
+  onPhaseChange,
   onTriggerUndoToast,
   onNotifyToast,
 }: VerificationCardProps) {
@@ -130,9 +132,13 @@ export default function VerificationCard({
   useEffect(() => {
     if (!phaseOverride || phaseOverride.billId !== bill.id) return;
     setPhase(phaseOverride.phase);
-    const activeLang = bill.customerLang || bill.detectedLang || "hi";
-    if (phaseOverride.phase === 2 && activeLang !== "en") {
-      setViewMode("customer");
+    if (phaseOverride.phase === 1) {
+      setViewMode("owner");
+    } else {
+      const activeLang = bill.customerLang || bill.detectedLang || "hi";
+      if (activeLang !== "en") {
+        setViewMode("customer");
+      }
     }
     setActiveSheet(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,10 +222,8 @@ export default function VerificationCard({
   };
 
   const triggerFixWithUndo = async (spokenFix: string) => {
-    const snapshot = bill;
     setActiveSheet(null);
     await onApplyVoiceFix(spokenFix);
-    onTriggerUndoToast?.(`Heard: "${spokenFix}"`, snapshot);
   };
 
   const speakFixVoice = useVoiceCapture({
@@ -332,7 +336,6 @@ export default function VerificationCard({
         }
         if (persisted) {
           currentBill = persisted;
-          onUpdateBill(persisted);
         }
       }
       if (customerLang !== "en") {
@@ -348,6 +351,7 @@ export default function VerificationCard({
         }
       }
       setPhase(2);
+      onPhaseChange?.(2, currentBill, bill);
       onNotifyToast?.("Bill verified & sealed! Choose buyer language & dispatch.");
     } finally {
       setConfirmBusy(false);

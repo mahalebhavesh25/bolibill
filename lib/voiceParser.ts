@@ -700,10 +700,15 @@ function extractCustomerAndBody(normalized: string): {
   if (colonIdx !== -1 && colonIdx < 90) {
     const header = working.slice(0, colonIdx).trim();
     const rest = working.slice(colonIdx + 1).trim();
+    const engColonCust = header.match(
+      /^(?:please\s+)?(?:make|create|prepare|draft|generate)?\s*(?:a\s+|an\s+)?(?:bill|estimate|invoice|quotation|quote)\s+(?:for|of|to)\s+([A-Za-z][A-Za-z0-9\s.]{1,40})$/i
+    );
     const custMatch = header.match(
       /^([A-Za-z][A-Za-z0-9\s.]{1,40}?)\s+(?:ke|ka|ki|for|sathi|kade|yanchya|yanche|yaanche|cha|chi|che)\b/i
     );
-    if (custMatch) {
+    if (engColonCust) {
+      customerName = titleCaseCustomer(engColonCust[1]);
+    } else if (custMatch) {
       customerName = titleCaseCustomer(custMatch[1]);
     } else if (!/\d/.test(header) && header.split(/\s+/).length <= 5) {
       const strippedHeader = header
@@ -725,10 +730,28 @@ function extractCustomerAndBody(normalized: string): {
       customerName = titleCaseCustomer(introMatch[1]);
       working = introMatch[2].trim();
     } else {
+      const engCommaCust = working.match(
+        /^(?:please\s+)?(?:make|create|prepare|draft|generate)?\s*(?:a\s+|an\s+)?(?:bill|estimate|invoice|quotation|quote)\s+(?:for|of|to)\s+([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s*,\s*(.+)$/i
+      );
+      const engDigitCust =
+        !engCommaCust &&
+        working.match(
+          /^(?:please\s+)?(?:make|create|prepare|draft|generate)?\s*(?:a\s+|an\s+)?(?:bill|estimate|invoice|quotation|quote)\s+(?:for|of|to)\s+([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s+(?=\d)(.+)$/i
+        );
+      const engItemCust =
+        !engCommaCust &&
+        !engDigitCust &&
+        working.match(
+          /^(?:please\s+)?(?:make|create|prepare|draft|generate)?\s*(?:a\s+|an\s+)?(?:bill|estimate|invoice|quotation|quote)\s+(?:for|of|to)\s+([A-Za-z]{2,30}(?:\s+(?:ji|sir|bhau|saheb|bhai|madam))?)\s+(?=[A-Za-z].*\d)(.+)$/i
+        );
       const marathiDirectCust = working.match(
         /^([A-Za-z][A-Za-z0-9\s.]{1,35}?)\s+(?:sathi|kade|yanchya|yanche|yaanche)\s+(.+)$/i
       );
-      if (marathiDirectCust) {
+      const engDirectMatch = engCommaCust || engDigitCust || engItemCust;
+      if (engDirectMatch) {
+        customerName = titleCaseCustomer(engDirectMatch[1]);
+        working = engDirectMatch[2].trim();
+      } else if (marathiDirectCust) {
         customerName = titleCaseCustomer(marathiDirectCust[1]);
         working = marathiDirectCust[2].trim();
       } else {
@@ -783,7 +806,7 @@ function titleCaseCustomer(raw: string): string {
 function cleanItemName(raw: string): string {
   const trimmed = raw
     .replace(/^[\s,.\-—–:]+|[\s,.\-—–:]+$/g, "")
-    .replace(/^(?:and|aur|extra\s+add|add)\s+/i, "")
+    .replace(/^(?:and|aur|extra\s+add|add|of)\s+/i, "")
     .replace(/\b(each|per|ka|ke|ki|rate|at|@)\s*$/i, "")
     .trim();
 
@@ -991,7 +1014,7 @@ function parseItemClause(clause: string): BillItem | null {
 
   // Pattern 1: "<name> <qty> <unit> <rate> [each|pratyeki]"
   const p1 = new RegExp(
-    `^(.+?)\\s+(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|per\\s+${UNIT_PATTERN}|ka|ke))?$`,
+    `^(.+?)\\s+(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|per\\s+(?:${UNIT_PATTERN})|ka|ke))?$`,
     "i"
   );
   const m1 = text.match(p1);
@@ -1013,7 +1036,7 @@ function parseItemClause(clause: string): BillItem | null {
 
   // Pattern 2: "<qty> <unit> <name> <rate> [each|pratyeki]"
   const p2 = new RegExp(
-    `^(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(.+?)\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|ka|ke))?$`,
+    `^(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(.+?)\\s+(?:@|at|rate)?\\s*(\\d+(?:\\.\\d+)?)(?:\\s*(?:each|pratyeki|prati|per\\s+(?:${UNIT_PATTERN})|ka|ke|only))?$`,
     "i"
   );
   const m2 = text.match(p2);
@@ -1061,6 +1084,25 @@ function parseItemClause(clause: string): BillItem | null {
     const name = cleanItemName(m4[1]);
     const qty = Number(m4[2]);
     const unit = normalizeUnit(m4[3]);
+    return {
+      id: makeId(),
+      name,
+      qty,
+      unit,
+      rate: 0,
+      subtotal: 0,
+      needsReview: true,
+      warning: "Rate missing — tap to enter ₹",
+    };
+  }
+
+  // Pattern 4b: "<qty> <unit> <name>" (missing rate -> needsReview)
+  const p4b = new RegExp(`^(\\d+(?:\\.\\d+)?)\\s+(${UNIT_PATTERN})\\s+(.+)$`, "i");
+  const m4b = text.match(p4b);
+  if (m4b) {
+    const qty = Number(m4b[1]);
+    const unit = normalizeUnit(m4b[2]);
+    const name = cleanItemName(m4b[3]);
     return {
       id: makeId(),
       name,

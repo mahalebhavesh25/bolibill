@@ -19,6 +19,7 @@ interface ReadbackBarProps {
   onToggleMute: () => void;
   onConfirmCommand: () => void;
   onUndoCommand: () => void;
+  canUndo?: boolean;
   onVoiceFixCommand: (spoken: string) => void;
 }
 
@@ -33,6 +34,7 @@ export default function ReadbackBar({
   onToggleMute,
   onConfirmCommand,
   onUndoCommand,
+  canUndo = true,
   onVoiceFixCommand,
 }: ReadbackBarProps) {
   const [lastCmdLabel, setLastCmdLabel] = useState<string | null>(null);
@@ -183,7 +185,17 @@ export default function ReadbackBar({
           <button
             type="button"
             onClick={onUndoCommand}
-            className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] transition"
+            disabled={!canUndo}
+            title={
+              canUndo
+                ? "Revert last edit or step"
+                : "Make a fix or edit first to undo"
+            }
+            className={`px-2.5 py-1 rounded-lg font-extrabold text-[11px] transition ${
+              canUndo
+                ? "bg-amber-400 hover:bg-amber-300 text-slate-950"
+                : "bg-amber-400/35 text-amber-100/70 cursor-not-allowed"
+            }`}
           >
             ↩ {t.undoBtn}
           </button>

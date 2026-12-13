@@ -532,4 +532,39 @@ describe("Multilingual Auto-Detection: detectTranscriptLanguage()", () => {
     expect(disambiguateCustomerMatches("अमित", records).exact?.id).toBe("c_amit");
     expect(disambiguateCustomerMatches("कुलकर्णी", records).exact?.id).toBe("c_kul");
   });
+
+  it("handles off-script English phrasing, leading 'of', and unpriced <qty> <unit> <name> clauses", () => {
+    const withColon = parseVoiceBill(
+      "Make a bill for Rahul: 3 bags of Ultratech Cement 410 per bag"
+    );
+    expect(withColon.bill.customerName).toBe("Rahul");
+    expect(withColon.bill.items[0]).toMatchObject({
+      name: "Ultratech Cement",
+      qty: 3,
+      unit: "bag",
+      rate: 410,
+      subtotal: 1230,
+    });
+
+    const unpriced = parseVoiceBill(
+      "Bill for Vikram Contractor 2 buckets of Royale"
+    );
+    expect(unpriced.bill.customerName).toBe("Vikram Contractor");
+    expect(unpriced.bill.items[0]).toMatchObject({
+      name: "Royale",
+      qty: 2,
+      unit: "bucket",
+      rate: 0,
+      needsReview: true,
+    });
+
+    const bareUnpriced = parseVoiceBill("3 bag Asian Tile Adhesive");
+    expect(bareUnpriced.bill.items[0]).toMatchObject({
+      name: "Asian Tile Adhesive",
+      qty: 3,
+      unit: "bag",
+      rate: 0,
+      needsReview: true,
+    });
+  });
 });

@@ -27,6 +27,7 @@ interface AppHeaderProps {
   onToggleMute: () => void;
   onConfirmCommand: () => void;
   onUndoCommand: () => void;
+  canUndo?: boolean;
   onVoiceFixCommand: (spoken: string) => void;
   onOpenSheet: (
     sheet: "simulator" | "demo" | "keyterms" | "profile" | "clear"
@@ -50,6 +51,7 @@ export default function AppHeader({
   onToggleMute,
   onConfirmCommand,
   onUndoCommand,
+  canUndo = true,
   onVoiceFixCommand,
   onOpenSheet,
   onSaveVerifyReturnContext,
@@ -237,6 +239,7 @@ export default function AppHeader({
         onToggleMute={onToggleMute}
         onConfirmCommand={onConfirmCommand}
         onUndoCommand={onUndoCommand}
+        canUndo={canUndo}
         onVoiceFixCommand={onVoiceFixCommand}
       />
     </header>
