@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BoliBill — Pitch Deck | Scaler × Wispr Flow Hackathon</title>
+  <title>BoliBill — Round 3 Finale Pitch Deck</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <style>
@@ -16,24 +16,25 @@
       margin: 0;
     }
 
-    *, *::before, *::after {
+    * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
     }
 
-    html, body {
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: #cbd5e1;
+    html,
+    body {
+      background: #0b1120;
       color: #0f172a;
-      line-height: 1.45;
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
     }
 
-    h1, h2, h3, h4, .display {
-      font-family: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      letter-spacing: -0.02em;
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
     }
 
     .deck {
@@ -48,14 +49,13 @@
       position: relative;
       width: 13.333in;
       height: 7.5in;
-      padding: 0.58in 0.72in 0.62in 0.72in;
+      padding: 0.48in 0.68in 0.5in 0.68in;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       overflow: hidden;
       page-break-after: always;
       break-after: page;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
     }
 
     .slide:last-child {
@@ -64,399 +64,391 @@
     }
 
     .slide-dark {
-      background-color: #0f172a;
+      background: radial-gradient(circle at 88% 12%, rgba(4, 120, 87, 0.24), transparent 44%),
+        radial-gradient(circle at 12% 90%, rgba(29, 78, 216, 0.14), transparent 42%),
+        #0b1120;
       color: #f8fafc;
     }
 
     .slide-light {
-      background-color: #f8fafc;
+      background: #f8fafc;
       color: #0f172a;
     }
 
-    /* Accent bars */
     .top-accent {
       position: absolute;
       top: 0;
       left: 0;
       right: 0;
       height: 6px;
-      background: linear-gradient(90deg, #059669 0%, #10b981 65%, #d97706 100%);
+      background: linear-gradient(90deg, #047857 0%, #10b981 55%, #b45309 100%);
     }
 
-    /* Header & Eyebrow */
-    .eyebrow {
-      display: inline-flex;
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .eyebrow-row {
+      display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
-      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: #059669;
-      margin-bottom: 8px;
+      color: #047857;
     }
 
     .slide-dark .eyebrow {
       color: #34d399;
     }
 
-    .eyebrow-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background-color: #059669;
+    .pillar-pill {
       display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
     }
 
-    .slide-dark .eyebrow-dot {
-      background-color: #34d399;
+    .slide-dark .pillar-pill {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(52, 211, 153, 0.35);
     }
 
     .slide-title {
-      font-size: 32px;
+      font-size: 29px;
       font-weight: 800;
-      line-height: 1.15;
-      color: #0f172a;
-    }
-
-    .slide-dark .slide-title {
-      color: #ffffff;
+      letter-spacing: -0.025em;
+      line-height: 1.13;
     }
 
     .slide-subtitle {
-      margin-top: 8px;
-      font-size: 16px;
-      font-weight: 500;
+      font-size: 14px;
+      line-height: 1.42;
       color: #475569;
+      margin-top: 4px;
+      max-width: 9.2in;
     }
 
     .slide-dark .slide-subtitle {
       color: #cbd5e1;
     }
 
-    /* Footer */
     .slide-footer {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      padding-top: 12px;
+      align-items: center;
+      padding-top: 9px;
       border-top: 1px solid #e2e8f0;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
       color: #64748b;
     }
 
     .slide-dark .slide-footer {
-      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      border-top-color: rgba(148, 163, 184, 0.22);
       color: #94a3b8;
     }
 
-    .footer-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .footer-pill {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 2px;
-      background-color: #059669;
-    }
-
-    /* Layouts & Cards */
     .content-area {
       flex: 1;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 16px 0;
+      gap: 12px;
     }
 
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
     }
 
     .grid-3 {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 13px;
     }
 
     .grid-4 {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
     }
 
     .card {
-      background-color: #ffffff;
+      background: #ffffff;
       border: 1px solid #e2e8f0;
-      border-radius: 14px;
-      padding: 20px 22px;
+      border-radius: 13px;
+      padding: 15px 16px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
     }
 
     .card-dark {
-      background-color: rgba(30, 41, 59, 0.85);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 14px;
-      padding: 20px 22px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 13px;
+      padding: 15px 16px;
     }
 
     .card-emerald {
-      background-color: #ecfdf5;
+      background: #ecfdf5;
       border: 1px solid #a7f3d0;
-      border-radius: 14px;
-      padding: 20px 22px;
+      border-radius: 13px;
+      padding: 15px 16px;
     }
 
     .card-amber {
-      background-color: #fffbeb;
+      background: #fffbeb;
       border: 1px solid #fde68a;
-      border-radius: 14px;
-      padding: 20px 22px;
+      border-radius: 13px;
+      padding: 15px 16px;
+    }
+
+    .card-blue {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 13px;
+      padding: 15px 16px;
     }
 
     .card-slate {
-      background-color: #0f172a;
-      color: #f8fafc;
-      border-radius: 14px;
-      padding: 20px 22px;
-    }
-
-    .card-label {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #059669;
-      margin-bottom: 6px;
-    }
-
-    .card-label-amber {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #b45309;
-      margin-bottom: 6px;
-    }
-
-    .card-label-light {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #34d399;
-      margin-bottom: 6px;
-    }
-
-    .card-title {
-      font-size: 18px;
-      font-weight: 700;
-      color: #0f172a;
-      margin-bottom: 8px;
-    }
-
-    .card-dark .card-title,
-    .card-slate .card-title {
-      color: #ffffff;
-    }
-
-    .card-text {
-      font-size: 14.5px;
-      color: #334155;
-      line-height: 1.5;
-    }
-
-    .card-dark .card-text,
-    .card-slate .card-text {
-      color: #cbd5e1;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 13px;
+      padding: 15px 16px;
     }
 
     .badge {
       display: inline-block;
-      padding: 4px 10px;
+      padding: 3px 9px;
       border-radius: 999px;
-      font-size: 12px;
+      font-size: 10.5px;
       font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
     }
 
     .badge-emerald {
-      background-color: rgba(16, 185, 129, 0.16);
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+
+    .badge-dark-emerald {
+      background: rgba(16, 185, 129, 0.16);
       color: #34d399;
       border: 1px solid rgba(52, 211, 153, 0.35);
     }
 
     .badge-amber {
-      background-color: rgba(217, 119, 6, 0.16);
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+
+    .badge-dark-amber {
+      background: rgba(245, 158, 11, 0.16);
       color: #fbbf24;
       border: 1px solid rgba(251, 191, 36, 0.35);
     }
 
-    .badge-light-emerald {
-      background-color: #d1fae5;
-      color: #065f46;
+    .badge-blue {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
     }
 
-    .badge-light-amber {
-      background-color: #fef3c7;
-      color: #92400e;
-    }
-
-    .quote-box {
-      margin-top: 10px;
-      padding: 12px 14px;
-      border-left: 4px solid #d97706;
-      background-color: #fffbeb;
-      border-radius: 0 10px 10px 0;
-      font-size: 14px;
-      font-weight: 600;
-      color: #78350f;
-    }
-
-    .step-num {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background-color: #059669;
-      color: #ffffff;
-      font-size: 13px;
-      font-weight: 800;
-      margin-bottom: 10px;
+    .badge-red {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
     }
 
     .metric-big {
-      font-family: "Plus Jakarta Sans", sans-serif;
-      font-size: 38px;
+      font-size: 32px;
       font-weight: 800;
-      line-height: 1.08;
-      color: #059669;
-      margin-bottom: 6px;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
     }
 
-    .slide-dark .metric-big {
-      color: #34d399;
-    }
-
-    /* Slide 7 Table */
-    table.dep-table {
-      width: 100%;
-      border-collapse: collapse;
-      background-color: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      overflow: hidden;
-      font-size: 13.5px;
-    }
-
-    table.dep-table th {
-      background-color: #0f172a;
-      color: #f8fafc;
-      text-align: left;
-      padding: 12px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    table.dep-table td {
-      padding: 14px;
-      border-top: 1px solid #e2e8f0;
-      vertical-align: top;
-      color: #1e293b;
-      line-height: 1.48;
-    }
-
-    table.dep-table tr:nth-child(even) td {
-      background-color: #f8fafc;
-    }
-
-    .code-chip {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
-      background-color: #e2e8f0;
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      margin-bottom: 5px;
       color: #0f172a;
-      padding: 2px 6px;
-      border-radius: 5px;
-      font-weight: 600;
     }
 
-    .slide-dark .code-chip {
-      background-color: rgba(255, 255, 255, 0.12);
-      color: #34d399;
+    .slide-dark .card-title {
+      color: #f8fafc;
+    }
+
+    .card-text {
+      font-size: 12.6px;
+      line-height: 1.44;
+      color: #334155;
+    }
+
+    .slide-dark .card-text {
+      color: #cbd5e1;
     }
 
     .list-clean {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 6px;
     }
 
     .list-clean li {
       position: relative;
       padding-left: 16px;
-      font-size: 14.5px;
-      line-height: 1.48;
+      font-size: 12.6px;
+      line-height: 1.42;
+      color: #334155;
+    }
+
+    .slide-dark .list-clean li {
+      color: #cbd5e1;
     }
 
     .list-clean li::before {
-      content: "";
+      content: '→';
       position: absolute;
       left: 0;
-      top: 8px;
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background-color: #059669;
+      top: 0;
+      font-weight: 800;
+      color: #047857;
     }
 
     .slide-dark .list-clean li::before {
-      background-color: #34d399;
+      color: #34d399;
+    }
+
+    .quote-box {
+      border-left: 4px solid #047857;
+      padding: 10px 14px;
+      background: #ecfdf5;
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.42;
+      color: #064e3b;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: #047857;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .code-chip {
+      display: inline-block;
+      background: rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .slide-dark .code-chip {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #e2e8f0;
+    }
+
+    table.dep-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    table.dep-table th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    table.dep-table td {
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.38;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+      color: #1e293b;
+    }
+
+    table.dep-table tr:last-child td {
+      border-bottom: none;
     }
 
     @media print {
-      html, body {
-        background-color: #ffffff;
+      body {
+        background: none;
       }
       .deck {
         gap: 0;
         padding: 0;
-      }
-      .slide {
-        box-shadow: none;
-        margin: 0;
       }
     }
   </style>
 </head>
 <body>
   <div class="deck">
-
     <!-- ==================== SLIDE 1: ROUND 3 FINALE POSTER ==================== -->
     <section class="slide slide-dark" style="padding: 0.34in 0.56in 0.32in 0.56in;">
       <div class="top-accent"></div>
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-        <div class="eyebrow" style="margin-bottom: 0;">
-          <span class="eyebrow-dot"></span>
-          Scaler × Wispr Flow Hackathon — Round 3 Finale Poster
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <span class="badge badge-emerald">Livelihoods &amp; Small Business</span>
-          <span class="badge badge-amber">bolibill.vercel.app</span>
-        </div>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span class="badge badge-dark-emerald">Scaler × Wispr Flow Hackathon · Round 3 Finale</span>
+        <span class="mono" style="font-size: 11.5px; color: #94a3b8;">
+          BoliBill · Speak in Any Language · Tamper-Sealed Digital Parchi · Closed-Loop Udhaar
+        </span>
       </div>
 
-      <div class="content-area" style="padding: 8px 0; align-items: center; justify-content: center;">
-        <div style="background: #ffffff; padding: 6px; border-radius: 14px; border: 1.5px solid rgba(52, 211, 153, 0.45); box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48); display: flex; align-items: center; justify-content: center;">
+      <div style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 6px 0;">
+        <div
+          style="
+            background: #ffffff;
+            padding: 8px;
+            border-radius: 14px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+          "
+        >
           <img
             src="poster.png"
             alt="BoliBill Round 3 Finale Poster"
@@ -465,646 +457,639 @@
         </div>
       </div>
 
-      <footer class="slide-footer" style="padding-top: 10px;">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice · Bhavesh Mahale</span>
-        <span>01 / 11</span>
-      </footer>
+      <div class="slide-footer">
+        <span>BoliBill · Built &amp; Field-Tested with Shirpur Tradespeople</span>
+        <span>01 / 10</span>
+      </div>
     </section>
 
-    <!-- ==================== SLIDE 2: COVER ==================== -->
+    <!-- ==================== SLIDE 2: COVER & LIVE DEMO THESIS ==================== -->
     <section class="slide slide-dark">
       <div class="top-accent"></div>
-      <div>
-        <div class="eyebrow">
-          <span class="eyebrow-dot"></span>
-          Scaler × Wispr Flow Hackathon — Round 3 Finale (Bengaluru · 13 Dec 2026)
-        </div>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span class="badge badge-dark-emerald">BoliBill · बोलकर बिल बनाओ</span>
+        <span class="mono" style="font-size: 12px; color: #94a3b8;">
+          Zero-Key Docker (port 3000) · 0% LLM Arithmetic · 99/99 Vitest Tests
+        </span>
       </div>
 
-      <div class="content-area" style="justify-content: center; gap: 26px;">
+      <div class="content-area" style="gap: 18px;">
         <div>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;">
-            <span class="badge badge-emerald">Theme: Livelihoods and Small Business</span>
-            <span class="badge badge-amber">Builder: Bhavesh Mahale</span>
-          </div>
-          <h1 class="display" style="font-size: 50px; font-weight: 800; line-height: 1.08; color: #ffffff; max-width: 1050px;">
-            BOLIBILL — VOICE-TO-WHATSAPP QUOTES, BILLS &amp; UDHAAR RECOVERY
+          <p class="eyebrow" style="margin-bottom: 10px;">
+            Voice-First Quote, Revision &amp; Udhaar Recovery Infrastructure for India’s Micro-Contractors
+          </p>
+          <h1 style="font-size: 46px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.07; max-width: 10.6in;">
+            Speak <span style="color: #34d399;">15 seconds</span> at the hardware site.<br />
+            Send a tamper-sealed bilingual bill + UPI QR.
           </h1>
-          <p style="margin-top: 18px; font-size: 21px; font-weight: 500; color: #cbd5e1; max-width: 980px; line-height: 1.4;">
-            Turn a 15-second voice note in 5 Indian languages into a SHA-256 sealed bilingual parchi, buyer sign-off portal, and auto-reconciled UPI ledger.
+          <p style="font-size: 16.5px; color: #cbd5e1; margin-top: 12px; max-width: 9.6in; line-height: 1.48;">
+            Built for Indian painters, electricians, plumbers, and local hardware counters who hate typing invoices
+            after work—structured cleanly around the 4 Jury evaluation pillars to support our live 6-minute demo.
           </p>
         </div>
 
-        <div class="grid-3" style="margin-top: 8px;">
-          <div class="card-dark" style="border-color: rgba(52, 211, 153, 0.35);">
-            <div class="card-label-light">Zero-Key Docker &amp; SQLite</div>
-            <div class="card-title" style="font-size: 16px;">docker compose up --build</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              Boots 100% end-to-end with zero API keys using embedded 8-table <span class="code-chip">node:sqlite</span>, Web Speech fallback, and deterministic <span class="code-chip">local-zero-key</span> routes.
+        <div class="grid-4">
+          <div class="card-dark">
+            <div class="badge badge-dark-emerald" style="margin-bottom: 6px;">25% · Pillar 1</div>
+            <div class="card-title">Problem &amp; Market</div>
+            <p class="card-text">
+              <strong style="color: #fff;">15–20M</strong> micro-contractors losing margin &amp; waiting 14d+ on torn slips; validated live in Shirpur.
             </p>
           </div>
-
           <div class="card-dark">
-            <div class="card-label-light">Hybrid Voice &amp; NLU Stack</div>
-            <div class="card-title" style="font-size: 16px;">Sarvam AI + Gemini Flash-Lite</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              Upgrades seamlessly to <span class="code-chip">Saaras v4</span> (top-50 trade keyterms) + <span class="code-chip">Bulbul v4-flash</span> TTS + <span class="code-chip">Gemini Flash-Lite</span> extraction &amp; Khata AI Search.
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">25% · Pillar 2</div>
+            <div class="card-title">Edge &amp; Adoption</div>
+            <p class="card-text">
+              <strong style="color: #fff;">50 counters</strong> distribution wedge + <strong style="color: #fff;">Rate Memory</strong> + <strong style="color: #fff;">1,000+</strong> 90-day users.
             </p>
           </div>
-
           <div class="card-dark">
-            <div class="card-label-light">Closed-Loop Financial Trust</div>
-            <div class="card-title" style="font-size: 16px;">0% LLM Arithmetic &amp; Seals</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              Integer-paise math, 5-lang Owner/Buyer UI, SHA-256 scope seals, <span class="code-chip">Revised v2</span> supersession, public <span class="code-chip">/verify</span> portal, and WhatsApp/UPI webhooks.
+            <div class="badge badge-dark-emerald" style="margin-bottom: 6px;">25% · Pillar 3</div>
+            <div class="card-title">Technical Depth</div>
+            <p class="card-text">
+              <strong style="color: #fff;">66</strong> files, <strong style="color: #fff;">19</strong> API routes, <strong style="color: #fff;">8</strong> SQLite tables, <strong style="color: #fff;">0%</strong> LLM math, 5-lang bridge.
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">25% · Pillar 4</div>
+            <div class="card-title">Risks &amp; Consent</div>
+            <p class="card-text">
+              Deterministic zero-key fallbacks, <strong style="color: #fff;">5s</strong> safety readback, explicit <strong style="color: #fff;">/verify</strong> sign-off, honest unknowns.
             </p>
           </div>
         </div>
       </div>
 
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>02 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 3: PROBLEM & JUGAAD ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Problem &amp; Core Insight</div>
-        <h2 class="slide-title">THE PROBLEM &amp; REAL INDIAN JUGAAD</h2>
-        <p class="slide-subtitle">Why 15–20M micro-contractors abandon English billing SaaS for messy WhatsApp voice notes.</p>
-      </header>
-
-      <div class="content-area">
-        <div class="grid-2" style="margin-bottom: 18px;">
-          <div class="card">
-            <div class="card-label">The Core Friction</div>
-            <div class="card-title">Business Runs on Phone Calls &amp; WhatsApp — Not Laptops</div>
-            <p class="card-text">
-              Independent Indian micro-contractors, technicians, and local trade suppliers (painters, electricians, plumbers, caterers, interior fabricators, hardware dealers) run their business on phone calls and WhatsApp—not laptops.
-            </p>
-          </div>
-
-          <div class="card">
-            <div class="card-label">Why Current Software Fails</div>
-            <div class="card-title">Keyboard-First English Forms Break on Job Sites</div>
-            <p class="card-text">
-              Keyboard-first English accounting apps (Tally, Vyapar, Zoho) require 10+ minutes of form-filling on a phone keyboard while standing on a noisy job site or riding a two-wheeler with dirty hands.
-            </p>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card-amber">
-            <div class="card-label-amber">The Daily Jugaad</div>
-            <div class="card-title">90-Second Rambling Voice Notes &amp; Torn Paper Slips</div>
-            <p class="card-text">
-              Operators send rambling 90-second WhatsApp voice notes or snap blurry photos of torn paper slips.
-            </p>
-            <div class="quote-box">
-              “Sir 4 bucket Royale lagega, labour 14,000...”
-            </div>
-          </div>
-
-          <div class="card-slate">
-            <div class="card-label-light" style="color: #fbbf24;">The Business Cost</div>
-            <div class="card-title">Lost Trust, Scope Haggling &amp; Delayed Udhaar</div>
-            <p class="card-text">
-              Customers distrust messy estimates and haggle, mid-job additions trigger end-of-job disputes (“you said this was included”), and unpaid udhaar drags on for weeks due to missing bills and payment links.
-            </p>
-          </div>
-        </div>
+      <div class="slide-footer">
+        <span>Team BoliBill · Mahale Merchants Prototype (Round 3 Live Finale)</span>
+        <span>02 / 10</span>
       </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>03 / 11</span>
-      </footer>
     </section>
 
-    <!-- ==================== SLIDE 4: PROVEN -> BETTER -> NEW ==================== -->
+    <!-- ==================== SLIDE 3: PILLAR 1 (25%) — PROBLEM, EXACT USER & REAL EVIDENCE ==================== -->
     <section class="slide slide-light">
       <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Product Transformation</div>
-        <h2 class="slide-title">THE SOLUTION — PROVEN → BETTER → NEW</h2>
-        <p class="slide-subtitle">Proven Habit: Contractors already quote jobs and chase payments using spoken WhatsApp voice notes.</p>
-      </header>
-
-      <div class="content-area" style="gap: 16px;">
+      <div class="slide-header">
         <div>
-          <div class="card-label" style="margin-bottom: 10px;">10x Better Voice Workflow</div>
-          <div class="grid-4">
-            <div class="card">
-              <div class="step-num">1</div>
-              <div class="card-title" style="font-size: 16px;">Speak in 6 Modes (15 sec)</div>
-              <p class="card-text" style="font-size: 13.2px;">
-                Tap the Hero Mic (<span class="code-chip">Auto/हि/म/ಕ/த/EN</span>) with 5-bar RMS waveform and mid-sentence self-corrections (<em>“4 nahi 5 bucket kar do”</em>).
-              </p>
-            </div>
-
-            <div class="card">
-              <div class="step-num">2</div>
-              <div class="card-title" style="font-size: 16px;">Rate Memory &amp; Readback</div>
-              <p class="card-text" style="font-size: 13.2px;">
-                Auto-fills SQLite learned rates, gates unresolved <span class="code-chip">Rate TBD</span>, plays localized 5s audio readback, and supports <span class="code-chip">Speak Fix</span> + multi-step Undo.
-              </p>
-            </div>
-
-            <div class="card">
-              <div class="step-num">3</div>
-              <div class="card-title" style="font-size: 16px;">5-Lang Bridge &amp; Sealed PDF</div>
-              <p class="card-text" style="font-size: 13.2px;">
-                Zero-click buyer language matching, locked Rupee digits, high-DPI Canvas Indic shaping, embedded <span class="code-chip">upi://pay</span> QR, and SHA-256 scope seal.
-              </p>
-            </div>
-
-            <div class="card">
-              <div class="step-num">4</div>
-              <div class="card-title" style="font-size: 16px;">Buyer Portal &amp; Auto-Paid</div>
-              <p class="card-text" style="font-size: 13.2px;">
-                Zero-login <span class="code-chip">/verify</span> buyer sign-off &amp; dispute link, two-way WhatsApp bot, and idempotent UPI webhook reconciliation.
-              </p>
-            </div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 1 · 25% Weight</span>
+            <span class="eyebrow">Problem, Exact User &amp; Field Validation</span>
           </div>
+          <h2 class="slide-title">Built for 15–20M Micro-Contractors—Not “Everyone”</h2>
+          <p class="slide-subtitle">
+            Skilled tradespeople &amp; hardware counters issuing 5–15 credit bills/day with paint/cement on their hands.
+          </p>
         </div>
-
-        <div class="card-emerald" style="display: flex; align-items: center; justify-content: space-between; gap: 20px;">
-          <div style="flex: 1;">
-            <div class="card-label">Closed-Loop Capabilities Unlocked (F0–F5 · AB0–AB5)</div>
-            <div class="card-title" style="margin-bottom: 4px;">Scope v2 Supersession, AI Khata Search &amp; 5-Language Udhaar Recovery</div>
-            <p class="card-text">
-              Add mid-job scope (<span class="code-chip">v1 → SUPERSEDED → Revised v2</span>), query Khata by voice (<em>“Ramesh ji ka kitna baaki?”</em>), play morning audio briefings, and dispatch cooldown-protected <strong>Gentle / Firm / Final</strong> nudges in 5 languages.
-            </p>
-          </div>
-          <div style="display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap;">
-            <span class="badge badge-light-amber">Scope v2 + SHA-256</span>
-            <span class="badge badge-light-emerald">5-Lang UI &amp; Bot</span>
-          </div>
-        </div>
+        <span class="badge badge-emerald">Shirpur Field-Verified</span>
       </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>04 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 5: WHY VOICE COMES FIRST ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Modality &amp; Trust</div>
-        <h2 class="slide-title">WHY VOICE COMES FIRST</h2>
-        <p class="slide-subtitle">Without voice as the primary input, SMB billing collapses back into keyboard apps operators abandon.</p>
-      </header>
 
       <div class="content-area">
         <div class="grid-3">
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-              <span class="badge badge-light-emerald" style="margin-bottom: 12px;">01 · Job-Site Reality</span>
-              <div class="card-title" style="font-size: 20px;">Hands-Busy, English-Light Reality</div>
-              <p class="card-text" style="margin-top: 8px; font-size: 15px;">
-                Painters, electricians, and shop counter staff have occupied hands and think in spoken regional/code-switched languages—not English forms.
-              </p>
-            </div>
-            <div style="margin-top: 18px; padding-top: 12px; border-top: 1px solid #f1f5f9; font-size: 13px; font-weight: 600; color: #059669;">
-              Zero literacy friction on noisy sites &amp; two-wheelers
-            </div>
-          </div>
-
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-              <span class="badge badge-light-emerald" style="margin-bottom: 12px;">02 · 3x Speed &amp; Context</span>
-              <div class="card-title" style="font-size: 20px;">High-Fidelity Input</div>
-              <p class="card-text" style="margin-top: 8px; font-size: 15px;">
-                Speaking is 3x faster than mobile typing and captures full commercial context (brand names, Indian units like dabba/peti/sqft, advance percentages, and GST preferences) in a single breath.
-              </p>
-            </div>
-            <div style="margin-top: 18px; padding-top: 12px; border-top: 1px solid #f1f5f9; font-size: 13px; font-weight: 600; color: #059669;">
-              15 seconds spoken vs. 10 minutes typed
-            </div>
-          </div>
-
-          <div class="card-slate" style="display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-              <span class="badge badge-amber" style="margin-bottom: 12px;">03 · Commercial Safety</span>
-              <div class="card-title" style="font-size: 20px;">Trust Through Spoken Confirmation</div>
-              <p class="card-text" style="margin-top: 8px; font-size: 15px;">
-                In Indian SMB commerce, financial errors break buyer trust permanently. Mandatory spoken readback plus zero auto-send ensures the contractor hears and approves the exact grand total before the customer ever sees it.
-              </p>
-            </div>
-            <div style="margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(148,163,184,0.2); font-size: 13px; font-weight: 600; color: #34d399;">
-              Nothing is ever sent without 1-tap owner approval
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>05 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 6: TARGET USER & MARKET ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Users &amp; Bottom-Up Sizing</div>
-        <h2 class="slide-title">WHO IT IS FOR &amp; ADDRESSABLE MARKET</h2>
-        <p class="slide-subtitle">High-frequency daily revenue workflow across urban and semi-urban India.</p>
-      </header>
-
-      <div class="content-area" style="gap: 16px;">
-        <div class="grid-3">
-          <div class="card-emerald">
-            <div class="card-label">Macro Base (Dec 2026 Udyam + UAP)</div>
-            <div class="metric-big">103.9M+</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              India has 10.39 Cr registered MSMEs; &gt;90% accept UPI, yet <strong>46.2%</strong> remain offline and <strong>52.6%</strong> lack usable tools.
-            </p>
-          </div>
-
-          <div class="card-slate">
-            <div class="card-label-light">Serviceable Addressable Market (SAM)</div>
-            <div class="metric-big">15–20M</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              WhatsApp + UPI micro-contractors &amp; local trade suppliers issuing <strong>5–15 quotes, bills &amp; follow-ups daily</strong>.
-            </p>
-          </div>
-
-          <div class="card-amber">
-            <div class="card-label-amber">High Ticket Size &amp; Frequency</div>
-            <div class="metric-big" style="color: #b45309;">₹15K–₹50K+</div>
-            <p class="card-text" style="font-size: 13.5px;">
-              Per-job ticket sizes make scope haggling painful and drive immediate conversion to <strong>₹149/mo Pro</strong> over ₹100 kirana tabs.
-            </p>
-          </div>
-        </div>
-
-        <div class="grid-2">
           <div class="card">
-            <div class="card-label">Target Users &amp; Beneficiaries</div>
-            <ul class="list-clean" style="margin-top: 8px;">
-              <li style="font-size: 13.8px;">
-                <strong>Primary:</strong> Painters, electricians, plumbers, carpenters, AC techs, caterers, and hardware/paint supply counters across Tier 1–3 India.
-              </li>
-              <li style="font-size: 13.8px;">
-                <strong>Secondary:</strong> Millions of homeowners and small builders paying via clean digital parchis &amp; UPI QR instead of vague verbal quotes.
-              </li>
-            </ul>
-          </div>
-
-          <div class="card">
-            <div class="card-label">Competitive Edge vs. Vyapar, Tally &amp; Khatabook</div>
-            <ul class="list-clean" style="margin-top: 8px;">
-              <li style="font-size: 13.8px;">
-                <strong>Incumbents:</strong> Built for shop counters (English keyboards, 500-SKU catalogs, seller-only ledgers).
-              </li>
-              <li style="font-size: 13.8px;">
-                <strong>BoliBill Moat:</strong> Owns the two-sided site loop — 15s voice quote, <span class="code-chip">Revised v2</span> Scope-Lock, bilingual buyer <span class="code-chip">/verify</span> portal &amp; auto-UPI.
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>06 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 7: ARCHITECTURE ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Round 3 Engineering Build</div>
-        <h2 class="slide-title">CLOSED-LOOP SYSTEM ARCHITECTURE (ROUND 3 HARDENED)</h2>
-        <p class="slide-subtitle">5-language Daylight Parchi UI backed by 19 API routes, 8-table SQLite, and deterministic integer-paise security.</p>
-      </header>
-
-      <div class="content-area" style="gap: 14px;">
-        <div class="grid-2">
-          <div class="card" style="display: flex; flex-direction: column; gap: 12px;">
-            <div class="card-label">Built In-House vs. Pluggable Cloud APIs</div>
-            <div style="padding: 13px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0;">
-              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">100% Owned Core (<span class="code-chip">local-zero-key</span> Docker &amp; SQLite)</div>
-              <p class="card-text" style="font-size: 13px;">
-                8-table <span class="code-chip">node:sqlite</span> ledger, deterministic Hinglish/Indic parser &amp; transliterator, integer-paise math, <span class="code-chip">Rate Memory</span>, <span class="code-chip">Revised v2</span> diff engine, Canvas Indic PDF shaper, &amp; <span class="code-chip">AB0</span> Webhook Sandbox.
-              </p>
-            </div>
-
-            <div style="padding: 13px; border-radius: 10px; background: #f8fafc; border: 1px solid #cbd5e1;">
-              <div class="card-title" style="font-size: 15px; margin-bottom: 4px;">Optional Pluggable AI (Zero Lock-In)</div>
-              <p class="card-text" style="font-size: 13px;">
-                <strong>Sarvam</strong> <span class="code-chip">saaras:v4</span> (top-50 keyterms) &amp; <span class="code-chip">bulbul:v4-flash</span> TTS + <strong>Gemini Flash-Lite</strong> JSON extraction &amp; Khata search — degrades cleanly to Web Speech + Wispr Flow.
-              </p>
-            </div>
-          </div>
-
-          <div class="card-slate" style="display: flex; flex-direction: column; gap: 12px;">
-            <div class="card-label-light">Server-Enforced Financial &amp; Security Guardrails</div>
+            <div class="badge badge-emerald" style="margin-bottom: 6px;">Exact Target User</div>
+            <div class="card-title">Who &amp; Worksite Context</div>
             <ul class="list-clean">
-              <li style="font-size: 13.5px;">
-                <strong>0% LLM Math &amp; Rate TBD Gate:</strong> Subtotals, 18% GST, partial payments, and balances use strict integer paise (<span class="code-chip">lib/paise.ts</span>); unresolved <span class="code-chip">Rate TBD</span> returns HTTP <span class="code-chip">409</span>.
-              </li>
-              <li style="font-size: 13.5px;">
-                <strong>SHA-256 Seals &amp; Scope v2:</strong> Tampered bills lock with <span class="code-chip">INTEGRITY_FAILED</span>; Revised v2 marks parent <span class="code-chip">SUPERSEDED</span> and carries forward <span class="code-chip">paid_paise</span>.
-              </li>
-              <li style="font-size: 13.5px;">
-                <strong>Atomic Tx, HMAC &amp; Continuity:</strong> <span class="code-chip">BEGIN IMMEDIATE</span> payment idempotency, overpayment guard (<span class="code-chip">409</span>), timing-safe webhook HMACs, and <span class="code-chip">?d=</span> snapshots.
-              </li>
+              <li><strong>Painters, electricians, plumbers, carpenters</strong> &amp; Tier-3/4 local hardware counters (1–5 staff).</li>
+              <li>Bill <strong class="mono">5–15× daily</strong> on noisy sites with dirty hands—desktop billing sits idle at the shop.</li>
+              <li>Ticket sizes of <strong class="mono">₹15,000–₹50,000+</strong> mix labour + dozens of branded materials.</li>
             </ul>
+          </div>
+
+          <div class="card">
+            <div class="badge badge-amber" style="margin-bottom: 6px;">Pain Frequency &amp; Financial Cost</div>
+            <div class="card-title">What It Costs Every Week</div>
+            <ul class="list-clean">
+              <li><strong>Daily memory tax:</strong> 45–60 mins nightly copying scratchpads—forgetting <strong class="mono">5–10%</strong> extras (putty, couplers).</li>
+              <li><strong>Mid-job scope disputes:</strong> Buyer claims <em>“that extra room wasn’t in v1”</em>—delaying final pay.</li>
+              <li><strong><strong class="mono">14–30 day</strong> udhaar drag:</strong> Polite manual reminders in wrong language delay collections.</li>
+            </ul>
+          </div>
+
+          <div class="card-emerald">
+            <div class="badge badge-emerald" style="margin-bottom: 6px;">Real-User Evidence · Shirpur</div>
+            <div class="card-title">Live Shopkeeper &amp; Contractor Test</div>
+            <p class="card-text" style="margin-bottom: 8px;">
+              Tested on a real phone with local tradespeople &amp; shopkeepers in <strong>Shirpur, Maharashtra</strong>:
+            </p>
+            <div class="quote-box" style="background: #ffffff; margin-bottom: 8px;">
+              “Are wah, kiti chhan! Yala QR pan aahe!”<br />
+              <span style="font-size: 11px; font-weight: 500; color: #475569;">
+                — Local shopkeeper reaction seeing instant PDF + scannable UPI QR after speaking in Marathi.
+              </span>
+            </div>
+            <p class="card-text">
+              <strong>Measured result:</strong> Unaided voice quote + UPI QR in <strong class="mono">&lt;15–20s</strong>; zero onboarding friction on Marathi input.
+            </p>
           </div>
         </div>
 
-        <div class="card-emerald" style="padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <span class="badge badge-light-emerald">Verified Build Proof</span>
-          <span style="font-size: 13px; font-weight: 700; color: #064e3b;">
-            66 TS/TSX files · 19 API routes · 8 SQLite tables · 99/99 Vitest tests passing (10 files) · Zero-Key Docker verified
-          </span>
+        <div class="card-slate" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 18px;">
+          <div>
+            <strong style="color: #0f172a; font-size: 13px;">Concrete Failure Example Solved:</strong>
+            <span style="font-size: 12.6px; color: #334155;">
+              Contractor switches <em>“4 nahi 5 bucket Royale”</em> mid-sentence &amp; adds ₹3,500 mid-job work—paper slips double-count or cause arguments at payout.
+            </span>
+          </div>
+          <span class="badge badge-blue">₹15K–₹50K+ Tickets</span>
         </div>
       </div>
 
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>07 / 11</span>
-      </footer>
+      <div class="slide-footer">
+        <span>Pillar 1 · Problem &amp; Market Opportunity (1/2)</span>
+        <span>03 / 10</span>
+      </div>
     </section>
 
-    <!-- ==================== SLIDE 8: DEPENDENCIES & RISKS TABLE ==================== -->
+    <!-- ==================== SLIDE 4: PILLAR 1 (25%) — MARKET OPPORTUNITY ==================== -->
     <section class="slide slide-light">
       <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Ecosystem &amp; Unit Economics</div>
-        <h2 class="slide-title">THIRD-PARTY DEPENDENCIES, COSTS &amp; AVAILABILITY RISKS</h2>
-        <p class="slide-subtitle">Every external voice, delivery, and AI dependency paired with cost/downtime mitigations.</p>
-      </header>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 1 · 25% Weight</span>
+            <span class="eyebrow">Market Opportunity &amp; Macro Validation</span>
+          </div>
+          <h2 class="slide-title">103.9M+ MSMEs: UPI Already Won, Billing Is Still Paper</h2>
+          <p class="slide-subtitle">
+            Official Dec 2026 Udyam + UAP data proves payment rails are ubiquitous (&gt;90% UPI), yet 52.6% still lack digital billing tools.
+          </p>
+        </div>
+        <span class="badge badge-emerald">Dec 2026 Udyam + UAP Data</span>
+      </div>
+
+      <div class="content-area">
+        <div class="grid-3">
+          <div class="card">
+            <div class="badge badge-emerald" style="margin-bottom: 6px;">TAM · Registered Base</div>
+            <div class="metric-big mono" style="color: #0f172a;">103.9M+</div>
+            <div class="card-title" style="margin-top: 6px;">Formalized Indian MSMEs</div>
+            <p class="card-text">
+              <strong class="mono">4.06 Cr</strong> Services + <strong class="mono">4.30 Cr</strong> Trading firms across India (<span class="mono">10.39 Cr</span> Udyam + UAP).
+            </p>
+          </div>
+
+          <div class="card-emerald">
+            <div class="badge badge-emerald" style="margin-bottom: 6px;">SAM · Immediate Beachhead</div>
+            <div class="metric-big mono" style="color: #047857;">15–20M</div>
+            <div class="card-title" style="margin-top: 6px;">Contractors &amp; Trade Counters</div>
+            <p class="card-text">
+              Painters, electricians, plumbers, fabricators, and paint/electrical/cement counters issuing <strong class="mono">5–15</strong> credit bills daily.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="badge badge-amber" style="margin-bottom: 6px;">SOM · Behavior Wedge</div>
+            <div class="metric-big mono" style="color: #b45309;">52.6%</div>
+            <div class="card-title" style="margin-top: 6px;">Have Smartphone + UPI, Zero Software</div>
+            <p class="card-text">
+              <strong class="mono">&gt;90%</strong> already accept UPI &amp; WhatsApp, while <strong class="mono">46.2%</strong> work offline and avoid desktop ERP forms.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Why ₹15,000–₹50,000+ Tickets Need Trust, Not Just OCR</div>
+            <p class="card-text">
+              Kirana grocery bills are ₹300 paid instantly. Home-renovation and site supply jobs run <strong>1–3 weeks across 2+ revisions</strong>:
+              <em>Estimate v1 → 40% Advance → Mid-job Revised v2 → Balance Udhaar → Paid Receipt</em>.
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-title">Macro Tailwind: Zero Behavior Change Needed</div>
+            <p class="card-text">
+              Shopkeepers already use WhatsApp voice notes (<strong class="mono">&gt;500M</strong> Indians) and QR codes daily.
+              BoliBill turns existing voice + WhatsApp habits into cryptographic ledgers with zero new customer app installs.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Pillar 1 · Problem &amp; Market Opportunity (2/2)</span>
+        <span>04 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: PILLAR 2 (25%) — COMPETITIVE EDGE & WHY VOICE WINS ==================== -->
+    <section class="slide slide-light">
+      <div class="top-accent"></div>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 2 · 25% Weight</span>
+            <span class="eyebrow">Competitive Edge, Alternatives &amp; Defensibility</span>
+          </div>
+          <h2 class="slide-title">Why Users Switch from Voice Notes, Vyapar &amp; Khatabook</h2>
+          <p class="slide-subtitle">
+            Today users choose between messy WhatsApp audio + paper slips (no math/QR) or desktop forms built for accountants.
+          </p>
+        </div>
+        <span class="badge badge-emerald">3 Compounding Moats</span>
+      </div>
 
       <div class="content-area">
         <table class="dep-table">
           <thead>
             <tr>
-              <th style="width: 24%;">Dependency</th>
-              <th style="width: 19%;">Role</th>
-              <th style="width: 27%;">Cost &amp; Availability Risk</th>
-              <th style="width: 30%;">Mitigation</th>
+              <th style="width: 20%;">How Solved Today</th>
+              <th style="width: 24%;">What Breaks in Real Life</th>
+              <th style="width: 30%;">Why Users Switch to BoliBill</th>
+              <th style="width: 26%;">Why Voice Wins Here</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>
-                <strong>1. Voice STT &amp; TTS</strong><br />
-                Sarvam <span class="code-chip">saaras:v4</span> &amp; <span class="code-chip">bulbul:v4-flash</span> / Web Speech Fallback
-              </td>
-              <td>
-                6-locale codemix speech capture with top-50 trade keyterms and 5-language audio readback.
-              </td>
-              <td>
-                <strong>Cost Risk:</strong> ~Rs. 0.15–Rs. 0.25 per 15s bill in cloud STT/TTS.<br />
-                <strong>Availability Risk:</strong> Rate limits (HTTP 429) or weak 4G on job sites.
-              </td>
-              <td>
-                Single-stream <span class="code-chip">MediaRecorder</span> + auto fallback to Web Speech API, <span class="code-chip">saarika:v2.5</span> / <span class="code-chip">bulbul:v3</span>, and Wispr Flow dictation drawer at Rs. 0 fallback cost.
-              </td>
+              <td><strong>90s WhatsApp Voice Notes + Paper Slips</strong></td>
+              <td>Unindexed audio; hand-math errors; zero GST/advance breakdown; lost revisions.</td>
+              <td>Same 15s voice habit outputs itemized PDF + scannable UPI QR + SHA-256 scope seal.</td>
+              <td><strong>3× faster</strong> than typing mixed English/Hindi item SKUs with dirty hands.</td>
             </tr>
             <tr>
-              <td>
-                <strong>2. Bot, Portal &amp; UPI</strong><br />
-                Meta WhatsApp API / <span class="code-chip">wa.me</span> + Gateway Webhooks / <span class="code-chip">upi://pay</span> QR
-              </td>
-              <td>
-                Two-way bot drafts, buyer <span class="code-chip">/verify</span> sign-off, and automated <span class="code-chip">PAID</span> reconciliation.
-              </td>
-              <td>
-                Official Meta Cloud API per-conversation fees; ephemeral serverless <span class="code-chip">/tmp</span> resets across cold containers.
-              </td>
-              <td>
-                Dual transport: <span class="code-chip">wa.me</span> + QR at Rs. 0, or HMAC-authenticated webhooks with exponential-backoff outbox, <span class="code-chip">?d=</span> seal-checked continuity, and <span class="code-chip">AB0</span> sandbox.
-              </td>
+              <td><strong>Vyapar / Tally / myBillBook</strong></td>
+              <td>SKU/HSN catalog forms; requires sitting at a counter; 3–4 mins per estimate.</td>
+              <td>Zero catalog setup; handles mid-sentence edits (<em>“4 nahi 5 bucket”</em>) + instant readback.</td>
+              <td>Handles <strong>Indian fractions &amp; volatile rates</strong> (<em>saade chaar hazaar</em>) naturally.</td>
             </tr>
             <tr>
-              <td>
-                <strong>3. NLU &amp; 5-Lang Bridge</strong><br />
-                Gemini Flash-Lite + Local Parser &amp; Indic Fonts
-              </td>
-              <td>
-                JSON extraction (<span class="code-chip">/api/parse</span>), Khata AI Search (<span class="code-chip">/api/ledger/query</span>), and 5-lang translation.
-              </td>
-              <td>
-                Token cost, API timeouts/429s, arithmetic hallucination, and broken Indic glyphs in standard PDF fonts.
-              </td>
-              <td>
-                Gemini runs strictly for extraction/classification (0% math) with deterministic phonetic fallback + bundled <span class="code-chip">NotoSans</span> Canvas-shaped bilingual PDFs.
-              </td>
+              <td><strong>Khatabook / OkCredit</strong></td>
+              <td>Logs only single lump-sum credit amounts; zero itemized quotes or scope diffs.</td>
+              <td>Itemized <span class="code-chip">v1 → v2</span> scope lock + 1-tap UPI webhook auto-reconciliation.</td>
+              <td>Spoken khata queries &amp; <strong>5-lang voice nudges</strong> close udhaar without typing.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-3">
+          <div class="card-emerald">
+            <div class="badge badge-emerald" style="margin-bottom: 5px;">Moat 1 · Distribution</div>
+            <div class="card-title">B2B2C Counter Flywheel</div>
+            <p class="card-text">
+              Place QR tents at <strong>50 paint/hardware counters</strong> + every buyer <span class="code-chip">/verify</span> parchi carries <em>“Create via BoliBill”</em>.
+            </p>
+          </div>
+          <div class="card-blue">
+            <div class="badge badge-blue" style="margin-bottom: 5px;">Moat 2 · Proprietary Data</div>
+            <div class="card-title">Hyper-Local Rate Memory</div>
+            <p class="card-text">
+              Every confirmed bill enriches per-merchant <span class="code-chip">rate_memory</span> &amp; injects <strong>top-50 trade keyterms</strong> into Sarvam <span class="code-chip">saaras:v4</span>.
+            </p>
+          </div>
+          <div class="card-amber">
+            <div class="badge badge-amber" style="margin-bottom: 5px;">Moat 3 · Two-Sided Trust</div>
+            <div class="card-title">Verified Digital Parchi</div>
+            <p class="card-text">
+              <span class="code-chip">0%</span> LLM math + <span class="code-chip">SHA-256</span> scope seal + 5-lang buyer view builds trust competitors don’t model.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Pillar 2 · Competitive Edge &amp; Adoption Potential (1/2)</span>
+        <span>05 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: PILLAR 2 (25%) — ADOPTION ESTIMATE & GTM ==================== -->
+    <section class="slide slide-light">
+      <div class="top-accent"></div>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 2 · 25% Weight</span>
+            <span class="eyebrow">Go-To-Market &amp; Realistic Adoption Estimate</span>
+          </div>
+          <h2 class="slide-title">Bottom-Up Path to 1,000+ Active Contractors in 90 Days</h2>
+          <p class="slide-subtitle">
+            Conservative physical + viral funnel anchored on real contractor footfall—not hand-wavy paid ads.
+          </p>
+        </div>
+        <span class="badge badge-emerald">₹0 CAC Counter Loop</span>
+      </div>
+
+      <div class="content-area">
+        <div class="grid-3">
+          <div class="card">
+            <div class="step-num">1</div>
+            <div class="card-title">50 Hardware Counter Seeding</div>
+            <p class="card-text">
+              Partner with <strong>50 paint, electrical &amp; cement dealers</strong> across Shirpur &amp; Dhule corridors. Each counter sees <strong>30–50 contractors/week</strong> (<strong class="mono">~7,500</strong> contractor-touches/mo).
+            </p>
+          </div>
+          <div class="card">
+            <div class="step-num">2</div>
+            <div class="card-title">Conservative 10–15% Conversion</div>
+            <p class="card-text">
+              No app store install: contractors scan the counter QR or forward a WhatsApp audio clip. At <strong class="mono">10–15%</strong> activation over 90 days = <strong class="mono">~850–1,100+</strong> active weekly billers.
+            </p>
+          </div>
+          <div class="card-emerald">
+            <div class="step-num">3</div>
+            <div class="card-title">Organic Viral + ₹149/mo Pro</div>
+            <p class="card-text">
+              Every <span class="code-chip">/verify</span> link sent to homeowners/sub-contractors seeds peer signups (<strong class="mono">≥25%</strong> viral loop target). Free up to 30 bills/mo; <strong class="mono">₹149/mo Pro</strong> unlocks unlimited nudges &amp; bot automation.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="badge badge-blue" style="margin-bottom: 6px;">Why Adoption Sticks After Day 1</div>
+            <ul class="list-clean">
+              <li><strong>Zero setup penalty:</strong> First bill finishes in &lt;20s; <span class="code-chip">Rate Memory</span> kicks in by Bill #2.</li>
+              <li><strong>Pull-through from buyers:</strong> Homeowners actually ask contractors for the clean <span class="code-chip">/verify</span> link with QR.</li>
+              <li><strong>Same WhatsApp thread:</strong> Buyers pay via UPI without downloading any BoliBill app.</li>
+            </ul>
+          </div>
+          <div class="card-slate">
+            <div class="badge badge-amber" style="margin-bottom: 6px;">90-Day Pilot Proof Targets</div>
+            <div class="grid-2" style="gap: 10px; margin-top: 6px;">
+              <div>
+                <div class="metric-big mono" style="font-size: 24px; color: #047857;">1,000+</div>
+                <div class="card-text">Weekly active contractors</div>
+              </div>
+              <div>
+                <div class="metric-big mono" style="font-size: 24px; color: #0f172a;">&lt;25s</div>
+                <div class="card-text">Median time-to-bill</div>
+              </div>
+              <div>
+                <div class="metric-big mono" style="font-size: 24px; color: #1d4ed8;">≥60%</div>
+                <div class="card-text">Quotes approved on /verify</div>
+              </div>
+              <div>
+                <div class="metric-big mono" style="font-size: 24px; color: #b45309;">2.5×</div>
+                <div class="card-text">Faster udhaar recovery</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Pillar 2 · Competitive Edge &amp; Adoption Potential (2/2)</span>
+        <span>06 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: PILLAR 3 (25%) — VOICE END-TO-END & MULTILINGUAL UX ==================== -->
+    <section class="slide slide-dark">
+      <div class="top-accent"></div>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 3 · 25% Weight</span>
+            <span class="eyebrow">Voice End-to-End Task Flow &amp; Multilingual Codemix</span>
+          </div>
+          <h2 class="slide-title">How One Spoken Sentence Drives Quote → Approval → Paid</h2>
+          <p class="slide-subtitle">
+            Native support for Hinglish, हिन्दी, मराठी, ಕನ್ನಡ, தமிழ் &amp; English—with automatic spoken language detection and locked Rupee digits.
+          </p>
+        </div>
+        <span class="badge badge-dark-emerald">Auto · हि · म · ಕ · த · EN</span>
+      </div>
+
+      <div class="content-area">
+        <div class="grid-4">
+          <div class="card-dark">
+            <div class="step-num">1</div>
+            <div class="card-title">Speak Once (15s)</div>
+            <p class="card-text">
+              Floating <span class="code-chip">76px</span> mic + 5-bar RMS meter. Auto-detects language &amp; mutates mid-sentence fixes (<em>“4 nahi 5 bucket”</em>) cleanly in place.
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="step-num">2</div>
+            <div class="card-title">5s Readback + Guard</div>
+            <p class="card-text">
+              Reads total aloud (<span class="code-chip">Bulbul v4</span> / Local TTS). Voice <span class="code-chip">“Haan, bhej do”</span>, <span class="code-chip">Speak Fix</span>, safe <span class="code-chip">Undo</span>, &amp; <span class="code-chip">Rate TBD</span> gate before dispatch.
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="step-num">3</div>
+            <div class="card-title">5-Lang Bridge + PDF</div>
+            <p class="card-text">
+              Zero-click buyer language matching (<span class="code-chip">saved → detected → hi</span>), locked digits, Canvas-shaped Indic PDF + <span class="code-chip">wa.me</span> share.
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="step-num">4</div>
+            <div class="card-title">/verify + Auto UPI</div>
+            <p class="card-text">
+              Buyer approves (<span class="code-chip">SCOPE_APPROVED</span>) or flags issue, contractor issues <span class="code-chip">Scope v2</span>, UPI webhook drops <span class="code-chip">PAID_RECEIPT</span>.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card-dark">
+            <div class="badge badge-dark-emerald" style="margin-bottom: 6px;">Why Voice Works in Real Indian Trade</div>
+            <ul class="list-clean">
+              <li><strong>True Codemix Vocabulary:</strong> Contractors never say <em>“Paint Bucket”</em> in pure Sanskritized Hindi—they say <em>“5 bucket Royale 3,200 ke bhaav se”</em>.</li>
+              <li><strong>Dynamic Keyterm Injection:</strong> <span class="code-chip">lib/tradeVocabulary.ts</span> pulls top-50 shop SKUs from SQLite into Sarvam <span class="code-chip">saaras:v4</span>.</li>
+              <li><strong>Beyond Creation:</strong> Voice controls Khata search (<em>“Ramesh ji ka kitna baaki?”</em>), payments, and <span class="code-chip">“Remind bhejo”</span>.</li>
+            </ul>
+          </div>
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">Multilingual Output Without Math Drift</div>
+            <ul class="list-clean">
+              <li><strong>Deterministic <span class="code-chip">detectTranscriptLanguage()</span>:</strong> Script Unicode ranges + Marathi/Hinglish markers work even offline.</li>
+              <li><strong>1-Tap App UI Localization:</strong> Owner UI switches <span class="code-chip">EN / हि / म / ಕ / த</span> live without resetting draft state.</li>
+              <li><strong>HTML5 Canvas PDF Shaping:</strong> Renders crisp ligatures/matras for Devanagari, Kannada &amp; Tamil where vanilla jsPDF breaks.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Pillar 3 · Technical Depth &amp; Relevance (1/2)</span>
+        <span>07 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: PILLAR 3 (25%) — WHAT WE BUILT ON TOP OF APIS ==================== -->
+    <section class="slide slide-light">
+      <div class="top-accent"></div>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 3 · 25% Weight</span>
+            <span class="eyebrow">Technical Depth · Owned Engineering Core vs. Commodity APIs</span>
+          </div>
+          <h2 class="slide-title">Not a Thin LLM Wrapper: 66 Files of Owned Ledger Systems</h2>
+          <p class="slide-subtitle">
+            External APIs are pluggable accelerators; every parser rule, rupee calculation, state lock, and SQLite write lives in our own code.
+          </p>
+        </div>
+        <span class="badge badge-emerald">99/99 Vitest Tests · 0 TS Errors</span>
+      </div>
+
+      <div class="content-area">
+        <div class="grid-2">
+          <div class="card-emerald">
+            <div class="badge badge-emerald" style="margin-bottom: 7px;">100% Owned Core Engine (Built In-House)</div>
+            <ul class="list-clean">
+              <li><strong>Deterministic Indian Voice Parser (<span class="code-chip">lib/voiceParser.ts</span>):</strong> Fractions (<em>saade chaar hazaar, dedh lakh</em>), mid-sentence overrides, English/Hinglish/Indic clauses, ledger intents.</li>
+              <li><strong>0% LLM Integer-Paise Engine (<span class="code-chip">lib/paise.ts</span>, <span class="code-chip">integrity.ts</span>):</strong> Zero floats or LLM totals; canonical SHA-256 <span class="code-chip">shortSeal</span> + <span class="code-chip">INTEGRITY_FAILED</span> tamper detection.</li>
+              <li><strong>8-Table SQLite Ledger &amp; Locks (<span class="code-chip">lib/db.ts</span>, <span class="code-chip">ledgerService.ts</span>):</strong> <span class="code-chip">BEGIN IMMEDIATE</span> transactions, idempotent UTR index, <span class="code-chip">409 OVERPAYMENT_REJECTED</span> &amp; <span class="code-chip">RATE_TBD_UNRESOLVED</span>.</li>
+              <li><strong>Revision &amp; Webhook Engine (<span class="code-chip">lib/webhookHandlers.ts</span>):</strong> <span class="code-chip">v1 → SUPERSEDED → v2</span> paid carry-forward, constant-time HMAC SHA-256 checks, exponential-backoff WhatsApp outbox.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="badge badge-blue" style="margin-bottom: 7px;">Pluggable AI &amp; Runtime Resilience</div>
+            <ul class="list-clean">
+              <li><strong>Zero-Key Docker Guarantee:</strong> <span class="code-chip">docker compose up --build</span> boots full stack on port <span class="code-chip">3000</span> with zero <span class="code-chip">.env</span> keys (<span class="code-chip">local-zero-key</span>).</li>
+              <li><strong>Sarvam (<span class="code-chip">saaras:v4</span>, <span class="code-chip">bulbul:v4-flash</span>) + Gemini (<span class="code-chip">3.5-flash-lite</span>):</strong> 8s timeouts + HTTP 429 auto-downgrade to deterministic parser &amp; local offline glossary.</li>
+              <li><strong>Single-Stream Mobile Capture + <span class="code-chip">?d=</span> Snapshot:</strong> Avoids Android mic lockups; embeds signed URL snapshots for stateless Vercel demos + <span class="code-chip">/tmp</span> SQLite fallback.</li>
+              <li><strong>Verified Codebase Footprint:</strong> <strong class="mono">66</strong> TS/TSX files · <strong class="mono">19</strong> API routes · <strong class="mono">10</strong> test suites (<strong class="mono">99/99</strong> passing) · <span class="code-chip">AB0</span> closed-loop sandbox.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card-slate" style="padding: 11px 16px; display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 12.5px; color: #0f172a;">
+            <strong>Architecture Proof:</strong> Unplug Sarvam, Gemini, Meta WhatsApp &amp; Razorpay keys completely—BoliBill still parses voice, computes math, seals PDFs, reconciles UPI, and logs bot chats.
+          </span>
+          <span class="badge badge-dark-emerald" style="background: #0f172a; color: #34d399; border: none;">Zero-Key Verified</span>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Pillar 3 · Technical Depth &amp; Relevance (2/2)</span>
+        <span>08 / 10</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: PILLAR 4 (25%) — RISKS, CONSENT & FALLBACKS ==================== -->
+    <section class="slide slide-light">
+      <div class="top-accent"></div>
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 4 · 25% Weight</span>
+            <span class="eyebrow">Risks, Dependencies &amp; Engineering Fallbacks</span>
+          </div>
+          <h2 class="slide-title">API Cost, Accuracy, Consent &amp; Hardware Risks—Handled</h2>
+          <p class="slide-subtitle">
+            Every external dependency and real-world failure mode is isolated behind deterministic gates and graceful zero-key fallbacks.
+          </p>
+        </div>
+        <span class="badge badge-amber">Fail-Safe by Design</span>
+      </div>
+
+      <div class="content-area">
+        <table class="dep-table">
+          <thead>
+            <tr>
+              <th style="width: 19%;">Risk Dimension</th>
+              <th style="width: 34%;">Failure Mode / Vulnerability</th>
+              <th style="width: 47%;">Implemented Mitigation &amp; Fallback Plan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. API Cost &amp; Downtime</strong><br /><span style="font-size: 10.5px; color: #64748b;">Sarvam / Gemini</span></td>
+              <td>Per-minute STT/TTS &amp; LLM tokens scale with heavy usage; upstream HTTP 429 or 8s latency timeouts stall billing.</td>
+              <td><strong>Hybrid Routing:</strong> <span class="code-chip">8s</span> timeout + 429 downgrade to <span class="code-chip">local-zero-key</span> parser, browser Web Speech, offline 5-lang trade glossary &amp; Wispr Flow dictation drawer.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Numeric STT Accuracy</strong><br /><span style="font-size: 10.5px; color: #64748b;">Accents &amp; Noise</span></td>
+              <td>Noisy shops corrupt <em>“₹1,850”</em> or drop rates; an LLM generating totals risks quiet hallucinated billing mistakes.</td>
+              <td><strong>Zero Blind Arithmetic:</strong> <span class="code-chip">0%</span> LLM math, <span class="code-chip">5s</span> audio readback, <span class="code-chip">Speak Fix</span> + Undo, SQLite <span class="code-chip">Rate Memory</span>, &amp; server <span class="code-chip">409 RATE_TBD</span> gate.</td>
+            </tr>
+            <tr>
+              <td><strong>3. Consent &amp; Liability</strong><br /><span style="font-size: 10.5px; color: #b45309; font-weight: 700;">Owner &amp; Buyer</span></td>
+              <td>Always-on background mics violate trust; blind voice-to-WhatsApp dispatch causes unapproved financial commitments.</td>
+              <td><strong>Explicit Double Consent:</strong> Push-to-talk mic only, zero blind auto-send (1-tap confirm after readback), WhatsApp HMAC + buyer <span class="code-chip">/verify</span> sign-off or <span class="code-chip">DISPUTED</span> flag.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Android Mics &amp; Indic Glyphs</strong><br /><span style="font-size: 10.5px; color: #64748b;">Low-End Devices</span></td>
+              <td>Dual mic streams lock hardware on budget phones; stock jsPDF scrambles Hindi/Marathi/Kannada/Tamil conjuncts.</td>
+              <td><strong>Device-Hardened IO:</strong> Single-stream audio capture + RMS meter; HTML5 Canvas shaping embeds crisp Devanagari/Kannada/Tamil PDFs + plain WhatsApp text summary.</td>
+            </tr>
+            <tr>
+              <td><strong>5. Cash / Tax Hesitation</strong><br /><span style="font-size: 10.5px; color: #64748b;">Compliance Fear</span></td>
+              <td>Informal tradespeople fear rigid GST/ERP workflows when quoting casual rough work estimates.</td>
+              <td><strong>Estimate-First UX:</strong> Clean <span class="code-chip">Estimate | Invoice</span> switch, toggleable 18% GST, and zero forced KYC/login to start billing.</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>08 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 9: KEY RISKS & HONEST LIMITATIONS ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Red-Team Risk Audit &amp; Honest Unknowns</div>
-        <h2 class="slide-title">KEY RISKS, MITIGATIONS &amp; WHAT WE DON&apos;T KNOW YET</h2>
-        <p class="slide-subtitle">Real India-native failure modes solved in Round 3 — plus honest field unknowns we are measuring next.</p>
-      </header>
-
-      <div class="content-area" style="gap: 14px;">
-        <div class="grid-3">
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #d97706;">
-            <div>
-              <div class="card-label-amber">Risk 1 · Financial Trust</div>
-              <div class="card-title" style="font-size: 16.5px;">Numeric STT Errors Breaking Buyer Trust</div>
-              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
-                Mishearing Rs. 14,000 as Rs. 40,000 in a noisy workshop breaks customer trust permanently.
-              </p>
-            </div>
-            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
-              <div class="card-label">Mitigation (Shipped)</div>
-              <p class="card-text" style="font-size: 12.5px;">
-                Localized 5s readback, Rate Memory alerts, <span class="code-chip">Rate TBD</span> <span class="code-chip">409</span> gate, SHA-256 seals, multi-step Undo, &amp; overpayment guard.
-              </p>
-            </div>
-          </div>
-
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #059669;">
-            <div>
-              <div class="card-label">Risk 2 · Adoption &amp; Scope Friction</div>
-              <div class="card-title" style="font-size: 16.5px;">Cash Hesitation &amp; Mid-Job Haggling</div>
-              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
-                Cash-first operators avoid tax-heavy apps, while verbal mid-job extras trigger final disputes.
-              </p>
-            </div>
-            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
-              <div class="card-label">Mitigation (Shipped)</div>
-              <p class="card-text" style="font-size: 12.5px;">
-                Non-GST Estimates by default (7-day validity) + buyer <span class="code-chip">/verify</span> sign-off, <span class="code-chip">DISPUTED</span> flag, &amp; <span class="code-chip">v1→v2</span> diffs.
-              </p>
-            </div>
-          </div>
-
-          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border-top: 4px solid #0f172a;">
-            <div>
-              <div class="card-label" style="color: #334155;">Risk 3 · Multilingual &amp; Device Locks</div>
-              <div class="card-title" style="font-size: 16.5px;">Cheap Android Mics &amp; Broken Indic PDFs</div>
-              <p class="card-text" style="margin-top: 6px; font-size: 13.2px;">
-                Dual-stream audio locks on low-end Androids, and jsPDF corrupts Devanagari/Kannada/Tamil glyphs.
-              </p>
-            </div>
-            <div class="card-emerald" style="margin-top: 12px; padding: 11px 13px;">
-              <div class="card-label">Mitigation (Shipped)</div>
-              <p class="card-text" style="font-size: 12.5px;">
-                Single-stream <span class="code-chip">MediaRecorder</span> + Wispr drawer, 5-lang UI, &amp; high-DPI Canvas shaping with bundled Indic fonts.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div class="card-slate" style="padding: 13px 18px; display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;">
-          <div style="flex-shrink: 0;">
-            <span class="badge badge-amber">What We Don&apos;t Know Yet</span>
-          </div>
-          <p class="card-text" style="font-size: 13px; color: #e2e8f0; margin: 0;">
-            <strong>1) D30 Retention Beyond Shirpur:</strong> Will first-time novelty convert into a 5+/week habit across new cities? &nbsp;·&nbsp;
-            <strong>2) ₹149/mo Paid Conversion:</strong> True willingness-to-pay for Pro automated WhatsApp nudges across electrical vs. paint trades. &nbsp;·&nbsp;
-            <strong>3) Crowd Noise &amp; Meta Template SLA:</strong> Real-world SNR cutoff with simultaneous workers talking and Meta Business API approval cadence at scale.
-          </p>
-        </div>
+      <div class="slide-footer">
+        <span>Pillar 4 · Risks and Challenges (1/2)</span>
+        <span>09 / 10</span>
       </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>09 / 11</span>
-      </footer>
     </section>
 
-    <!-- ==================== SLIDE 10: GO-TO-MARKET & LAUNCH PLAN ==================== -->
-    <section class="slide slide-light">
-      <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Distribution Backwards</div>
-        <h2 class="slide-title">GO-TO-MARKET &amp; LAUNCH PLAN (DISTRIBUTION BACKWARDS)</h2>
-        <p class="slide-subtitle">Zero-CAC product-led growth driven by hardware counters and every WhatsApp bill sent.</p>
-      </header>
-
-      <div class="content-area" style="gap: 16px;">
-        <div class="card-slate">
-          <div class="card-label-light">Built-In Viral Distribution Loop (Near-Zero CAC)</div>
-          <p class="card-text" style="font-size: 15.5px; color: #f1f5f9;">
-            Every WhatsApp bill and PDF carries a lightweight footer: <strong>“Made by voice in 15 sec on BoliBill — Make yours free.”</strong> Every homeowner, builder, electrician, or shopkeeper who receives a crisp bill becomes an organic discovery node.
-          </p>
-        </div>
-
-        <div class="grid-3">
-          <div class="card">
-            <span class="badge badge-light-emerald" style="margin-bottom: 10px;">Days 1–30</span>
-            <div class="card-title" style="font-size: 17px;">Phase 1 — Counter Super-Spreaders</div>
-            <p class="card-text" style="font-size: 13.8px;">
-              Onboard 50 paint, hardware &amp; electrical counters across Solapur/Pune &amp; Bengaluru with QR standees (30–50 contractors/counter/wk → <strong>1,000+ active in 90d</strong>).
-            </p>
-          </div>
-
-          <div class="card">
-            <span class="badge badge-light-emerald" style="margin-bottom: 10px;">Days 31–60</span>
-            <div class="card-title" style="font-size: 17px;">Phase 2 — Trade Group Seeding</div>
-            <p class="card-text" style="font-size: 13.8px;">
-              Seed short 30-second Hinglish/Marathi demo reels inside local contractor WhatsApp groups, painter unions, and technician communities where peers exchange rates and job leads daily.
-            </p>
-          </div>
-
-          <div class="card-amber">
-            <span class="badge badge-light-amber" style="margin-bottom: 10px;">Days 61–90+</span>
-            <div class="card-title" style="font-size: 17px;">Phase 3 — Monetization Wedge</div>
-            <p class="card-text" style="font-size: 13.8px;">
-              Free core voice billing forever to maximize viral spread; monetize via a <strong>Rs. 149/month Pro plan</strong> (automated scheduled WhatsApp voice-note udhaar reminders, custom shop branding, GST monthly export, and unlimited Sarvam regional voice notes).
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>10 / 11</span>
-      </footer>
-    </section>
-
-    <!-- ==================== SLIDE 11: METRICS & FINALE ROADMAP ==================== -->
+    <!-- ==================== SLIDE 10: PILLAR 4 (25%) — WHAT WE DON'T KNOW YET & CLOSING ==================== -->
     <section class="slide slide-dark">
       <div class="top-accent"></div>
-      <header>
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Pilot Targets &amp; Bengaluru Round 3 Finale</div>
-        <h2 class="slide-title">SUCCESS METRICS &amp; ROUND 3 FINALE PROOF</h2>
-        <p class="slide-subtitle">90-Day Pilot Targets (1,000 Active Contractors) &amp; Live Round 3 Capabilities (13 Dec 2026).</p>
-      </header>
-
-      <div class="content-area" style="gap: 18px;">
+      <div class="slide-header">
         <div>
-          <div class="card-label-light" style="margin-bottom: 10px;">90-Day Pilot Targets (1,000 Active Contractors)</div>
-          <div class="grid-3">
-            <div class="card-dark" style="border-color: rgba(52, 211, 153, 0.35);">
-              <div class="metric-big">≥40%</div>
-              <div class="card-title" style="font-size: 16px;">Weekly Habit</div>
-              <p class="card-text" style="font-size: 13.5px;">
-                ≥40% of onboarded contractors generating and sharing 5+ voice bills per week by Week 4.
-              </p>
-            </div>
+          <div class="eyebrow-row">
+            <span class="pillar-pill">Jury Pillar 4 · 25% Weight</span>
+            <span class="eyebrow">Intellectual Honesty &amp; What Happens Next</span>
+          </div>
+          <h2 class="slide-title">What We Don’t Know Yet &amp; Our Next 90-Day Validation</h2>
+          <p class="slide-subtitle">
+            Our Round 3 engine is live and verified across 99 automated tests—these 4 open field hypotheses govern scaling beyond Shirpur.
+          </p>
+        </div>
+        <span class="badge badge-dark-amber">Honest Unknowns</span>
+      </div>
 
-            <div class="card-dark" style="border-color: rgba(52, 211, 153, 0.35);">
-              <div class="metric-big">14d → &lt;5d</div>
-              <div class="card-title" style="font-size: 16px;">Cash-Collection Velocity</div>
-              <p class="card-text" style="font-size: 13.5px;">
-                Cut median payment turnaround on billed jobs from 14+ days to under 5 days via <span class="code-chip">/verify</span> UPI QR links and 5-lang nudges.
-              </p>
-            </div>
-
-            <div class="card-dark" style="border-color: rgba(251, 191, 36, 0.35);">
-              <div class="metric-big" style="color: #fbbf24;">≥25%</div>
-              <div class="card-title" style="font-size: 16px;">Organic Viral Loop</div>
-              <p class="card-text" style="font-size: 13.5px;">
-                ≥25% of new signups arriving directly from every WhatsApp &amp; PDF digital parchi link.
-              </p>
-            </div>
+      <div class="content-area">
+        <div class="grid-2">
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">Unknown 1 · 90-Day Retention</div>
+            <div class="card-title">Day-30/90 Habit Stickiness Beyond Initial Delight</div>
+            <p class="card-text">
+              Shirpur shopkeepers loved the 15s demo—we don’t yet know whether solo painters stay weekly-active across 10+ jobs once novelty fades, or mainly use it for large quotes (&gt;₹10K).
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">Unknown 2 · Channel Motivation</div>
+            <div class="card-title">Hardware Counter Active Pitch vs. Passive Standee</div>
+            <p class="card-text">
+              Do busy paint/hardware counter owners actively pitch BoliBill to visiting contractors—or do we need a small counter loyalty incentive / wholesale stock-alert hook?
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">Unknown 3 · Webhook vs. Manual UPI</div>
+            <div class="card-title">Share of Buyers Paying via Dynamic Webhook vs. Cash/QR</div>
+            <p class="card-text">
+              Many Tier-3 buyers scan a static UPI QR or pay cash installments; we need live data on how many contractors onboard onto automated payment gateways vs. logging <span class="code-chip">+ Payment</span> manually.
+            </p>
+          </div>
+          <div class="card-dark">
+            <div class="badge badge-dark-amber" style="margin-bottom: 6px;">Unknown 4 · Monetization Elasticity</div>
+            <div class="card-title">₹149/mo Pro Tier Conversion Willingness</div>
+            <p class="card-text">
+              Will contractors upgrade at 30 bills/mo for automated multi-language nudges &amp; WhatsApp bot—or is hardware-distributor B2B SaaS sponsorship the stronger revenue lever?
+            </p>
           </div>
         </div>
 
-        <div class="card-dark">
-          <div class="card-label-light">Shipped &amp; Verified in Round 3 Finale Today (13 Dec)</div>
-          <div class="grid-2" style="margin-top: 8px;">
-            <div>
-              <div class="card-title" style="font-size: 16px; color: #ffffff;">5-Lang Closed-Loop Voice &amp; Canvas Indic PDFs</div>
-              <p class="card-text" style="font-size: 13.5px;">
-                Full <span class="code-chip">EN / हि / म / ಕ / த</span> Owner &amp; Buyer UI, <span class="code-chip">Auto</span> Sarvam/Web Speech detection, smart Owner+Buyer PDFs with bundled Indic fonts, <span class="code-chip">Aaj ka Hisaab</span> briefing, and Khata AI Search.
-              </p>
+        <div class="card-emerald" style="background: rgba(6, 78, 59, 0.42); border-color: rgba(52, 211, 153, 0.45); padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-size: 14.5px; font-weight: 800; color: #ecfdf5;">
+              Ready for Live Demo Verification · Zero-Key Docker (<span class="mono" style="color: #6ee7b7;">port 3000</span>)
             </div>
-            <div>
-              <div class="card-title" style="font-size: 16px; color: #ffffff;">SQLite Ledger, Buyer Portal &amp; 99 Automated Tests</div>
-              <p class="card-text" style="font-size: 13.5px;">
-                Zero-login <span class="code-chip">/verify</span> sign-off &amp; dispute portal, SHA-256 scope seals, <span class="code-chip">Revised v2</span> supersession, Two-Way WhatsApp Bot + <span class="code-chip">AB0</span> Sandbox, and <strong>99/99</strong> passing Vitest tests.
-              </p>
+            <div style="font-size: 12.5px; color: #a7f3d0; margin-top: 2px;">
+              Voice 15s → Self-Correction → 5s Readback → Confirm → 5-Lang PDF Bridge → Buyer /verify → Scope v2 → AB0 UPI Receipt
             </div>
           </div>
+          <span class="badge badge-dark-emerald">99/99 Tests Green</span>
         </div>
       </div>
 
-      <footer class="slide-footer">
-        <span class="footer-brand"><span class="footer-pill"></span>BoliBill · India Runs on Voice</span>
-        <span>11 / 11</span>
-      </footer>
+      <div class="slide-footer">
+        <span>BoliBill · Scaler × Wispr Flow Hackathon Round 3 Finale</span>
+        <span>10 / 10</span>
+      </div>
     </section>
-
   </div>
 </body>
 </html>
