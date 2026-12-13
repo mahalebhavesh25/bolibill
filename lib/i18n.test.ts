@@ -17,6 +17,10 @@ describe("5-Language UI Dictionary (lib/i18n.ts)", () => {
       }
     }
     expect(OWNER_LANGUAGE_OPTIONS.map((o) => o.code)).toEqual(langs);
+    expect(UI_TRANSLATIONS.en.morningBriefingBtn).toBe("Daily Briefing");
+    expect(UI_TRANSLATIONS.en.morningBriefingBtn).not.toMatch(/aaj ka hisaab/i);
+    expect(UI_TRANSLATIONS.en.remindTitle).not.toMatch(/udhaar/i);
+    expect(UI_TRANSLATIONS.en.menuClearBills).toBe("Clear All Bills");
   });
 
   it("generates distinct localized 5s readback scripts across en, hi, mr, kn, and ta", () => {

@@ -27,6 +27,10 @@ export interface UiStrings {
   menuTradeKeyterms: string;
   menuBusinessProfile: string;
   menuOpenVerify: string;
+  menuClearBills: string;
+  clearBillsTitle: string;
+  clearBillsSubtitle: string;
+  clearBillsConfirmBtn: string;
   appLanguageLabel: string;
 
   // Create Voice Dock
@@ -171,6 +175,10 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     menuTradeKeyterms: "Top 50 Trade Keyterms",
     menuBusinessProfile: "Business Profile",
     menuOpenVerify: "Open Buyer /verify Page",
+    menuClearBills: "Clear All Bills",
+    clearBillsTitle: "Clear All Saved Bills?",
+    clearBillsSubtitle: "Removes all bills, customers, payments, and WhatsApp bot history. Your Business Profile and Rate Memory stay intact.",
+    clearBillsConfirmBtn: "Yes, Clear All Bills",
     appLanguageLabel: "App Language",
 
     voiceInputLanguage: "Voice Input Language",
@@ -184,7 +192,7 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     cancel: "Cancel",
     done: "Done",
     typeOrPasteLabel: "Or Type / Paste Voice Note (Wispr Flow)",
-    typeOrPastePlaceholder: "e.g., Ramesh ji 5 bucket Royale paint 3200 each, labour 14000...",
+    typeOrPastePlaceholder: "e.g., Ramesh 5 buckets Royale paint 3200 each, labour 14000...",
     createBillBtn: "Create Bill",
     parsing: "Parsing...",
 
@@ -195,7 +203,7 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     mute: "Mute",
     voiceReplyBtn: "Voice Reply",
     listeningCmd: "Listening...",
-    confirmHaanBtn: "Haan, Bhej Do",
+    confirmHaanBtn: "Confirm & Seal",
     undoBtn: "Undo",
 
     step1Title: "Step 1 · Verify & Fix",
@@ -232,11 +240,11 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     wisprApplyBtn: "Apply Dictation",
 
     totalReceivableLabel: "Total Receivable",
-    morningBriefingBtn: "Aaj ka Hisaab",
+    morningBriefingBtn: "Daily Briefing",
     stopAudioBtn: "Stop",
-    askPlaceholder: 'Ask ledger: "Ramesh ji dues?", "Today sale?", "Who owes most?"',
+    askPlaceholder: 'Ask ledger: "Ramesh dues?", "Today sale?", "Who owes most?"',
     askBtn: "Ask AI",
-    noSavedBills: "No bills in Khata yet.",
+    noSavedBills: "No bills in ledger yet.",
     paymentBtn: "+ Payment",
     addScopeV2Btn: "Add Scope v2",
     remindBtn: "Remind",
@@ -244,7 +252,7 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     savePaymentBtn: "Save Payment",
     addScopeV2Title: "Add Scope Revision (v2+)",
     issueRevisedV2Btn: "Issue Revised Bill",
-    remindTitle: "Send Udhaar Reminder",
+    remindTitle: "Send Payment Reminder",
     sendWhatsappReminderBtn: "Send on WhatsApp",
     previewAudioBtn: "Audio Preview",
 
@@ -252,7 +260,7 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     botSubtitle: "Forward voice note → Bilingual PDF + UPI QR",
     simulatorBtn: "Simulator",
     botWelcome:
-      "Namaste! Forward any 15-sec regional job-site voice note here to generate a bilingual PDF, UPI QR, and voice confirmation.",
+      "Welcome! Forward any 15-sec regional job-site voice note here to generate a bilingual PDF, UPI QR, and voice confirmation.",
     playAudioSummary: "Play Audio Summary",
     playingAudioSummary: "Playing Audio Summary (Tap to Stop)",
     openVerifyLinkBtn: "Open /verify Link",
@@ -308,6 +316,10 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     menuTradeKeyterms: "टॉप 50 ट्रेड शब्द",
     menuBusinessProfile: "बिज़नेस प्रोफ़ाइल",
     menuOpenVerify: "ग्राहक /verify पेज खोलें",
+    menuClearBills: "सभी बिल साफ़ करें",
+    clearBillsTitle: "सभी सेव किए गए बिल हटाएं?",
+    clearBillsSubtitle: "सभी बिल, ग्राहक, भुगतान और बॉट चैट हट जाएंगे। आपकी बिज़नेस प्रोफ़ाइल और रेट मेमोरी सुरक्षित रहेंगी।",
+    clearBillsConfirmBtn: "हाँ, सभी बिल साफ़ करें",
     appLanguageLabel: "ऐप की भाषा",
 
     voiceInputLanguage: "बोलने की भाषा",
@@ -445,6 +457,10 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     menuTradeKeyterms: "टॉप ५० व्यापार शब्द",
     menuBusinessProfile: "व्यवसाय प्रोफाइल",
     menuOpenVerify: "ग्राहक /verify पान उघडा",
+    menuClearBills: "सर्व बिले साफ करा",
+    clearBillsTitle: "जतन केलेली सर्व बिले हटवायची का?",
+    clearBillsSubtitle: "सर्व बिले, ग्राहक, पेमेंट्स आणि बॉट इतिहास हटवला जाईल. तुमची व्यवसाय प्रोफाइल आणि दर मेमरी सुरक्षित राहतील.",
+    clearBillsConfirmBtn: "हो, सर्व बिले साफ करा",
     appLanguageLabel: "अ‍ॅपची भाषा",
 
     voiceInputLanguage: "बोलण्याची भाषा",
@@ -582,6 +598,10 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     menuTradeKeyterms: "ಟಾಪ್ 50 ವ್ಯಾಪಾರ ಪದಗಳು",
     menuBusinessProfile: "ವ್ಯವಹಾರ ಪ್ರೊಫೈಲ್",
     menuOpenVerify: "ಗ್ರಾಹಕ /verify ಪುಟ ತೆರೆಯಿರಿ",
+    menuClearBills: "ಎಲ್ಲಾ ಬಿಲ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ",
+    clearBillsTitle: "ಉಳಿಸಿದ ಎಲ್ಲಾ ಬಿಲ್‌ಗಳನ್ನು ಅಳಿಸಬೇಕೆ?",
+    clearBillsSubtitle: "ಎಲ್ಲಾ ಬಿಲ್‌ಗಳು, ಗ್ರಾಹಕರು, ಪಾವತಿಗಳು ಮತ್ತು ಬಾಟ್ ಚಾಟ್ ಅಳಿಸಲಾಗುತ್ತದೆ. ನಿಮ್ಮ ವ್ಯಾಪಾರ ಪ್ರೊಫೈಲ್ ಮತ್ತು ದರ ಮೆಮೊರಿ ಸುರಕ್ಷಿತವಾಗಿರುತ್ತವೆ.",
+    clearBillsConfirmBtn: "ಹೌದು, ಎಲ್ಲಾ ಬಿಲ್ ತೆರವುಗೊಳಿಸಿ",
     appLanguageLabel: "ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ",
 
     voiceInputLanguage: "ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಭಾಷೆ",
@@ -719,6 +739,10 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     menuTradeKeyterms: "டாப் 50 தொழில் சொற்கள்",
     menuBusinessProfile: "வணிக சுயவிவரம்",
     menuOpenVerify: "வாடிக்கையாளர் /verify பக்கம்",
+    menuClearBills: "அனைத்து பில்களையும் அழி",
+    clearBillsTitle: "சேமித்த அனைத்து பில்களையும் அழிக்கவா?",
+    clearBillsSubtitle: "அனைத்து பில்கள், வாடிக்கையாளர்கள், பண வரவுகள் மற்றும் பாட் வரலாறு நீக்கப்படும். வணிக சுயவிவரம் மற்றும் விலை நினைவகம் பாதுகாப்பாக இருக்கும்.",
+    clearBillsConfirmBtn: "ஆம், அனைத்தையும் அழி",
     appLanguageLabel: "செயலி மொழி",
 
     voiceInputLanguage: "பேசும் மொழி",

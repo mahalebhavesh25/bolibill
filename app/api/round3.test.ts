@@ -6,7 +6,11 @@ import { NextRequest } from "next/server";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { getDb, resetDbForTests } from "@/lib/db";
 import { GET as healthGet } from "./health/route";
-import { GET as billsGet, POST as billsPost } from "./bills/route";
+import {
+  DELETE as billsDelete,
+  GET as billsGet,
+  POST as billsPost,
+} from "./bills/route";
 import { GET as billDetailGet, PATCH as billPatch } from "./bills/[id]/route";
 import { POST as paymentPost } from "./bills/[id]/payment/route";
 import { POST as approvePost } from "./bills/[id]/approve/route";
@@ -1304,5 +1308,53 @@ describe("Round 3 Full Backend API & Webhook Integration (Zero-Key & Mocked Clou
     expect(aiData.intent).toBe("top_debtors");
     expect(aiData.answer).toContain("Amit Verma");
     expect(aiData.answer).toContain("9,250");
+  });
+
+  it("DELETE /api/bills clears bills, payments, and bot logs while preserving profile and rate memory", async () => {
+    await profilePost(
+      new NextRequest("http://localhost:3000/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shopName: "Kalpesh Paint Depot",
+          defaultLang: "mr",
+        }),
+      })
+    );
+
+    await sandboxPost(
+      new NextRequest("http://localhost:3000/api/sandbox/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "whatsapp_voice_note" }),
+      })
+    );
+
+    const beforeBills = await (
+      await billsGet(new NextRequest("http://localhost:3000/api/bills"))
+    ).json();
+    expect(beforeBills.bills.length).toBeGreaterThanOrEqual(1);
+
+    const delRes = await billsDelete();
+    expect(delRes.status).toBe(200);
+    const delJson = await delRes.json();
+    expect(delJson.cleared).toBe(true);
+
+    const afterBills = await (
+      await billsGet(new NextRequest("http://localhost:3000/api/bills"))
+    ).json();
+    expect(afterBills.bills).toHaveLength(0);
+    expect(afterBills.customers).toHaveLength(0);
+
+    const afterMsg = await (
+      await waMessagesGet(
+        new NextRequest("http://localhost:3000/api/whatsapp/messages")
+      )
+    ).json();
+    expect(afterMsg.messages).toHaveLength(0);
+
+    const afterProfile = await (await profileGet()).json();
+    expect(afterProfile.profile.shopName).toBe("Kalpesh Paint Depot");
+    expect(afterProfile.profile.defaultLang).toBe("mr");
   });
 });

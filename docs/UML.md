@@ -1,6 +1,6 @@
 # BoliBill — Complete UML & User Interaction Diagrams (Round 3 Hardened)
 
-Comprehensive behavioral, structural, security, and persistence UML specification grounded in the live BoliBill codebase (`app/page.tsx`, `app/verify/[billId]/page.tsx`, `lib/useVoiceCapture.ts`, `lib/voiceParser.ts`, `lib/paise.ts`, `lib/integrity.ts`, `lib/rateMemory.ts`, `lib/translateBridge.ts`, `lib/tradeVocabulary.ts`, `lib/ledgerService.ts`, `lib/clientMappers.ts`, `lib/webhookHandlers.ts`, `lib/exportHelpers.ts`, and `lib/db.ts`).
+Comprehensive behavioral, structural, security, and persistence UML specification grounded in the live BoliBill codebase (`app/page.tsx`, `app/verify/[billId]/page.tsx`, `lib/i18n.ts`, `lib/useVoiceCapture.ts`, `lib/voiceParser.ts`, `lib/paise.ts`, `lib/integrity.ts`, `lib/rateMemory.ts`, `lib/translateBridge.ts`, `lib/tradeVocabulary.ts`, `lib/ledgerService.ts`, `lib/clientMappers.ts`, `lib/webhookHandlers.ts`, `lib/exportHelpers.ts`, `lib/storage.ts`, and `lib/db.ts`).
 
 **Architectural Invariants:**
 1. **Zero-Key Local Boot:** All core flows and webhooks boot and pass end-to-end via `docker compose up --build` with zero `.env` keys (`mode: "local-zero-key"`).
@@ -28,8 +28,8 @@ flowchart LR
     subgraph VoiceGroup["Voice Capture, Parsing & Resilience"]
       UC1(["UC1: Create Bill via Multilingual Voice - Auto, hi, mr, kn, ta, en"])
       UC2(["UC2: Wispr Flow / Text Dictation Fallback"])
-      UC3(["UC3: 5s Safety Readback & Hands-Free Haan or Undo"])
-      UC4(["UC4: Continuous Speak Fix & 10s Undo Fix"])
+      UC3(["UC3: Localized 5s Safety Readback & Hands-Free Haan or Undo"])
+      UC4(["UC4: Continuous Speak Fix & Multi-Step Undo Stack"])
       UC5(["UC5: Rate Memory Recall & Inline Add Rate"])
       UC18(["UC18: Offline Draft Cache & 1-Time SQLite Sync"])
     end
@@ -37,23 +37,23 @@ flowchart LR
     subgraph BillGroup["Verification, Seal & Dispatch"]
       UC6(["UC6: Deterministic Paise Totals, 18% GST & SHA-256 Seal"])
       UC7(["UC7: Bilingual Bridge & Per-Customer Preferred Lang Memory"])
-      UC8(["UC8: Export Bilingual PDF with UPI QR & 7-Day Validity"])
+      UC8(["UC8: Export Smart Owner+Buyer PDF with UPI QR & 7-Day Validity"])
       UC9(["UC9: Share Clean Summary via WhatsApp Link"])
-      UC17(["UC17: Configure Business Profile & UPI VPA"])
+      UC17(["UC17: Configure 5-Lang Owner UI, Business Profile & UPI VPA"])
     end
 
     subgraph KhataGroup["Khata, Scope Revisions & Cash Recovery"]
-      UC10(["UC10: Morning Audio Briefing - Aaj ka Hisaab"])
+      UC10(["UC10: Morning Audio Briefing - Aaj ka Hisaab / Today's Ledger"])
       UC11(["UC11: AI Multilingual Khata Search & Partial Repayments"])
       UC12(["UC12: Remind Bhejo Voice Command & Cooldown-Tracked Nudges"])
       UC13(["UC13: Issue Revised Scope v2+ & Supersede Prior Version"])
     end
 
-    subgraph LoopGroup["Closed-Loop Bot, Sign-Off & Telemetry"]
+    subgraph LoopGroup["Closed-Loop Bot, Sign-Off & Workspace Ops"]
       UC14(["UC14: Two-Way WhatsApp Bot & AB0 Sandbox Simulator"])
-      UC15a(["UC15a: Public Buyer Portal - Verify, Approve or Dispute Scope"])
+      UC15a(["UC15a: Public Buyer Portal - Verify, Approve, Dispute & Return Context"])
       UC15b(["UC15b: Idempotent UPI Payment Reconciliation & Paid Receipt Outbox"])
-      UC16(["UC16: Inspect Pilot Telemetry Funnel & Top-50 Trade Keyterms"])
+      UC16(["UC16: Inspect Top-50 Keyterms, Demo Video & Clear All Bills"])
     end
   end
 
@@ -166,17 +166,17 @@ sequenceDiagram
       C->>UI: Select exact customer (e.g., Ramesh Painter vs Ramesh Hardware)
     end
     Parse->>Parse: IntegrityCore.calculateBillTotals() (integer paise) + computeBillHash(v1)
-    Parse-->>UI: BillDraft + detectedLang + customerLang + readbackText
-    UI-->>C: Render Step 1 VerificationCard + dark ReadbackBar (5s TTS)
+    Parse-->>UI: BillDraft + detectedLang + customerLang + buildReadbackText(ownerLang)
+    UI-->>C: Render Step 1 VerificationCard + dark ReadbackBar (localized 5s TTS)
   end
 
-  opt Hands-Free Confirmation or Speak Fix (Step 1)
+  opt Hands-Free Confirmation, Speak Fix or Multi-Step Undo (Step 1)
     C->>UI: Speak "Haan / Bhej do", "Undo", or correction phrase
-    alt Command is "Undo"
-      UI->>UI: Restore previous draft snapshot (10s Undo Fix toast)
+    alt Command is "Undo" (or Tap Toast Undo)
+      UI->>UI: Pop billHistory stack / undoSnapshot & restore prior bill state
     else Command is "Fix"
       UI->>Parse: POST /api/parse (mode=fix, existingBill)
-      Parse-->>UI: Updated BillDraft + appliedCorrections + paise totals
+      Parse-->>UI: Push snapshot to billHistory + updated BillDraft + paise totals
       UI-->>C: Flash modified row + show 10s Undo Fix toast
     end
   end
@@ -200,13 +200,13 @@ sequenceDiagram
     UI->>UI: TranslateBridge.translateBillContent() with locked Rupee digits
   end
 
-  alt Download Bilingual PDF
-    C->>Out: Tap Bilingual PDF -> Download
+  alt Download Smart Bilingual PDF
+    C->>Out: Tap Bilingual PDF -> resolvePdfLanguagePair(ownerLang, customerLang)
     Out->>Out: Load NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf + renderShapedIndicPng()
-    Out-->>C: 5-Lang Bilingual jsPDF (getBilingualBillLabels) + UPI QR + SHA-256 Seal + 7-day note
+    Out-->>C: Smart Owner+Buyer PDF (collapsing matches to EN+Buyer) + UPI QR + SHA-256 Seal + 7-day note
   else Send on WhatsApp
     C->>Out: Enter optional 10-digit mobile & tap Send on WhatsApp
-    Out-->>C: Open clean wa.me/91 URL (no raw upi:// text) with /verify/[billId]?d=snapshot link
+    Out-->>C: Save ReturnCtx & open wa.me/91 URL with /verify/[billId]?d=snapshot link
   end
 ```
 
@@ -227,16 +227,23 @@ sequenceDiagram
   participant DB as SQLite (bolibill.db)
   participant WAAPI as WhatsApp Cloud API (or Local Bot Outbox)
 
-  C->>App: Tap Aaj ka Hisaab on Khata tab (or search via Voice / AI Search)
+  C->>App: Tap Morning Briefing on Khata tab (or search via Voice / AI Search)
   alt Morning Briefing
-    App->>API: GET /api/ledger/briefing?lang=hi-en
+    App->>API: GET /api/ledger/briefing?lang=ownerLang
     API->>DB: Aggregate pending/partial bills & top overdue customers
-    API-->>App: Briefing script ending with "bolo 'Remind bhejo'"
+    API-->>App: Localized script ending with "bolo 'Remind bhejo'" (hi/mr/kn/ta/en)
     App-->>C: Speak morning summary via Bulbul / Web Speech TTS (voiceEngine)
   else Spoken / Text Khata Query
     App->>API: POST /api/ledger/query (query, customers)
     API->>API: Gemini NLU classification (or transliterateIndicToLatin fallback, 0% LLM math)
     API-->>App: Matched customers / totals / intent (daily_sale, pending_summary, top_debtors)
+  end
+
+  opt Workspace Reset (Overflow Menu -> Clear All Bills)
+    C->>App: Confirm Clear All Bills
+    App->>API: DELETE /api/bills
+    API->>DB: BEGIN IMMEDIATE -> delete bills, customers, payments, nudges, whatsapp_messages, pilot_events (keep profile & rate_memory) -> COMMIT
+    App->>App: Clear localStorage bill/bot caches & set skip-seed marker
   end
 
   C->>App: Speak "Remind bhejo" (or open Remind sheet)
@@ -270,11 +277,11 @@ sequenceDiagram
     Hook->>DB: Check whatsapp_messages.wamid UK (skip if duplicate)
     Hook->>DB: Parse bill (allowTbdDraft=true), persist draft, queue outbound reply in whatsapp_messages
     Hook->>WAAPI: Dispatch via Meta Graph (AbortSignal.timeout(8000); retry 30s x 2^n on error)
-    Hook-->>App: Render chat bubbles & PDF card in Bot feed
+    Hook-->>App: Hydrate fresh/active bot state via mergeBotMessages & render scrollable bubbles/cards
   end
 
   C->>B: Share /verify/[billId]?d=snapshot link
-  B->>Verify: Open public Digital Parchi page (localized audio summary & Bilingual PDF download)
+  B->>Verify: Open public Digital Parchi page (localized audio, Bilingual PDF & ReturnCtx Back Nav)
   Verify->>API: GET /api/bills/[id] (or rehydrate via ?d=/billSnapshot on ephemeral /tmp)
   API->>DB: Fetch/ensure snapshot via ensureBillSnapshotInLedger() + verifyBillIntegrity(hash_version)
   alt Bill is SUPERSEDED
@@ -500,8 +507,13 @@ classDiagram
     +parseConfirmationCommand(text) ConfirmAction
     +parseVoiceBill(transcript, existingBill) ParseResult
     +applyVoiceFix(bill, fixTranscript) ParseResult
-    +buildReadbackText(bill) string
+    +buildReadbackText(bill, preferredLang) string
     +disambiguateCustomerMatches(query, customers) CustomerRecord[]
+  }
+
+  class I18nLocalization {
+    +OWNER_LANGUAGE_OPTIONS Option[]
+    +getUiStrings(lang) UiStrings
   }
 
   class UseVoiceCaptureHook {
@@ -538,6 +550,7 @@ classDiagram
     +ensureBillSnapshotInLedger(snapshot, db) LedgerBillRow
     +getBillDetailFromLedger(billId) BillDetail
     +updateBillItemsInLedger(billId, patch) LedgerBillRow
+    +clearBillsInLedger(db) ClearResult
     +recordPaymentForBill(billId, payment) PaymentResult
     +approveBillWithSeal(billId, approvedBy) ApprovalResult
     +disputeBillInLedger(billId, reason) LedgerBillRow
@@ -554,14 +567,24 @@ classDiagram
   }
 
   class ExportHelpers {
+    +resolvePdfLanguagePair(ownerLang, customerLang) PdfPair
     +downloadBillPdf(bill, profile, opts) Promise
     +renderShapedIndicPng(text, fontFamily, fontSizePt) string
     +encodePortableBillParam(bill) string
     +decodePortableBillParam(token) Bill
+    +buildVerifyPath(bill, ctx) string
     +buildUpiLink(bill, profile) string
     +buildVerificationSealData(bill) SealData
     +buildWhatsAppShareUrl(bill, profile, phone) string
     +buildReminderText(bill, profile, tone) ReminderPayload
+  }
+
+  class StorageCache {
+    +seedInitialBillsIfEmpty() Bill[]
+    +clearStoredBillsAndBotCache() void
+    +mergeBotMessages(existing, incoming) WhatsAppMessageRecord[]
+    +saveReturnContext(ctx) void
+    +loadReturnContext() ReturnContext
   }
 
   class ClientMappers {
@@ -586,6 +609,8 @@ classDiagram
   WebhookHandlers ..> VoiceParser : parses bot audio
   ExportHelpers ..> IntegrityCore : formats paise
   ExportHelpers ..> TranslateBridge : renders 5-lang canvas PDF
+  I18nLocalization ..> ExportHelpers : supplies ownerLang
+  StorageCache ..> ExportHelpers : preserves return context
   ClientMappers ..> Bill : maps SQLite <-> UI
 ```
 

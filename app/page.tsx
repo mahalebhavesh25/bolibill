@@ -84,7 +84,7 @@ export default function BoliBillHomePage() {
   // Sheet modals triggered from AppHeader overflow menu
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [workspaceSheet, setWorkspaceSheet] = useState<
-    "simulator" | "demo" | "keyterms" | null
+    "simulator" | "demo" | "keyterms" | "clear" | null
   >(null);
   const hydratedRouteRef = useRef(false);
 
@@ -117,11 +117,29 @@ export default function BoliBillHomePage() {
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  // Floating Toast + 10-second Undo recovery state
+  // Floating Toast + persistent Undo history stack
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<Bill | null>(null);
+  const [billHistory, setBillHistory] = useState<Bill[]>([]);
   const [undoSecondsLeft, setUndoSecondsLeft] = useState<number>(0);
   const toastTimerRef = useRef<number | null>(null);
+
+  const pushBillHistory = useCallback((snapshot?: Bill | null) => {
+    if (!snapshot) return;
+    setBillHistory((prev) => {
+      const last = prev[prev.length - 1];
+      if (
+        last &&
+        last.id === snapshot.id &&
+        last.updatedAt === snapshot.updatedAt &&
+        last.grandTotal === snapshot.grandTotal &&
+        last.items.length === snapshot.items.length
+      ) {
+        return prev;
+      }
+      return [...prev.slice(-14), snapshot];
+    });
+  }, []);
 
   const ownerLang: TargetLanguage = profile.defaultLang || "en";
 
@@ -367,6 +385,9 @@ export default function BoliBillHomePage() {
 
   const presentParsedResult = useCallback(
     (result: ParseResult, toast?: string | null, snapshot?: Bill | null) => {
+      if (snapshot) {
+        pushBillHistory(snapshot);
+      }
       setLedgerVoiceBanner(null);
       setActiveBill(result.bill);
       setReadbackText(result.readbackText);
@@ -384,7 +405,7 @@ export default function BoliBillHomePage() {
         targetLangToSpeechLocale(ownerLang)
       );
     },
-    [ownerLang, showToast, triggerReadback]
+    [ownerLang, pushBillHistory, showToast, triggerReadback]
   );
 
   const callParseApi = async (
@@ -755,17 +776,23 @@ export default function BoliBillHomePage() {
   const handleOpenRecentBill = (billId: string) => {
     const row = dbBills.find((b) => b.id === billId);
     if (!row) return;
+    if (activeBill) {
+      pushBillHistory(activeBill);
+    }
     const mapped = ledgerRowToClientBill(row);
     setActiveBill(mapped);
-    setReadbackText(buildReadbackText(mapped));
+    setReadbackText(buildReadbackText(mapped, ownerLang));
     setAppliedCorrections([]);
     setActiveTab("create");
     showToast(`Loaded #${mapped.billNumber} (${mapped.customerName})`);
   };
 
   const handleUpdateBill = (updated: Bill) => {
+    if (activeBill && activeBill !== updated) {
+      pushBillHistory(activeBill);
+    }
     setActiveBill(updated);
-    setReadbackText(buildReadbackText(updated));
+    setReadbackText(buildReadbackText(updated, ownerLang));
     setBills(upsertBill(updated));
   };
 
@@ -941,13 +968,40 @@ export default function BoliBillHomePage() {
   };
 
   const handleUndoToast = () => {
-    if (!undoSnapshot) return;
-    setActiveBill(undoSnapshot);
-    setReadbackText(buildReadbackText(undoSnapshot));
-    setBills(upsertBill(undoSnapshot));
-    setUndoSnapshot(null);
-    setUndoSecondsLeft(0);
-    showToast("↩ Reverted to previous bill state");
+    stopSpeaking();
+    setIsSpeaking(false);
+
+    const targetSnapshot =
+      undoSnapshot ||
+      (billHistory.length > 0 ? billHistory[billHistory.length - 1] : null);
+
+    if (targetSnapshot) {
+      setBillHistory((prev) => {
+        if (prev.length === 0) return prev;
+        const last = prev[prev.length - 1];
+        if (last.id === targetSnapshot.id && last.updatedAt === targetSnapshot.updatedAt) {
+          return prev.slice(0, -1);
+        }
+        return prev;
+      });
+      setActiveBill(targetSnapshot);
+      setReadbackText(buildReadbackText(targetSnapshot, ownerLang));
+      setBills(upsertBill(targetSnapshot));
+      setUndoSnapshot(null);
+      setUndoSecondsLeft(0);
+      showToast("↩ Reverted to previous bill state");
+      return;
+    }
+
+    if (activeBill) {
+      const discarded = activeBill;
+      setActiveBill(null);
+      setReadbackText("");
+      setAppliedCorrections([]);
+      setUndoSnapshot(null);
+      setUndoSecondsLeft(0);
+      showToast("↩ Draft cleared", discarded);
+    }
   };
 
   const handleSaveProfile = (updated: BusinessProfile) => {
@@ -1216,10 +1270,27 @@ export default function BoliBillHomePage() {
       {/* Unified Overflow Menu BottomSheets */}
       <WorkspaceSheets
         activeSheet={workspaceSheet}
+        ownerLang={ownerLang}
         demoVideoUrl={demoVideoUrl}
         onClose={() => setWorkspaceSheet(null)}
         onNavigateTab={(tab) => setActiveTab(tab)}
         onNotifyToast={(msg) => showToast(msg)}
+        onBillsCleared={() => {
+          stopSpeaking();
+          setIsSpeaking(false);
+          setActiveBill(null);
+          setReadbackText("");
+          setAppliedCorrections([]);
+          setBills([]);
+          setDbBills([]);
+          setDbCustomers([]);
+          setLedgerPendingCount(0);
+          setTotalReceivablePaise(0);
+          setBotMessageCount(0);
+          setBillHistory([]);
+          setUndoSnapshot(null);
+          setUndoSecondsLeft(0);
+        }}
         onSandboxMutated={() => {
           setRefreshTick((t) => t + 1);
           void refreshCountsFromApi();

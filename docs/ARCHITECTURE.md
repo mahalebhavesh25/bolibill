@@ -12,18 +12,19 @@ See also: [Complete UML & User Interaction Diagrams](UML.md)
 ```mermaid
 flowchart TB
   subgraph Client["Client App (Next.js App Router — Daylight Parchi Mobile Shell)"]
-    Shell["Main App Shell\n(app/page.tsx — Create, Khata & Dues, WhatsApp Bot)"]
-    Verify["Public Buyer Portal\n(app/verify/[billId]/page.tsx)"]
+    Shell["Main App Shell\n(app/page.tsx — Fixed 100dvh, 5-Lang UI, Multi-Step Undo)"]
+    Verify["Public Buyer Portal\n(app/verify/[billId]/page.tsx — Return-Context Back Nav)"]
     VoiceHook["Unified Voice Capture Hook\n(lib/useVoiceCapture.ts — MediaRecorder + AudioContext RMS / Web Speech)"]
-    PDF["Bilingual PDF & Share Core\n(lib/exportHelpers.ts — High-DPI Canvas Indic Shaping + jsPDF + UPI QR)"]
-    LocalCache["Browser localStorage\n(Offline Drafts, Profile, Portable ?d= Snapshot Continuity)"]
+    PDF["Bilingual PDF & Share Core\n(lib/exportHelpers.ts — Smart Owner/Buyer Pair + Canvas Shaping + QR)"]
+    I18n["5-Lang UI & Labels\n(lib/i18n.ts — EN / HI / MR / KN / TA)"]
+    LocalCache["Browser localStorage & Session Context\n(Offline Drafts, Profile, Portable ?d= Snapshots, ReturnCtx)"]
   end
 
   subgraph Server["Next.js Route Handlers (app/api/*)"]
     VoiceAPI["POST /api/voice\n(Saaras v4 + Keyterms / Bulbul TTS)"]
     ParseAPI["POST /api/parse\n(Gemini NLU -> Local Fallback)"]
     TranslateAPI["POST /api/translate\n(5-Lang Bridge, Digits Locked)"]
-    BillsAPI["/api/bills/* & /sync\n(Create, v2 Supersede, Approve, Dispute, Payment)"]
+    BillsAPI["/api/bills/* & /sync\n(GET/POST/DELETE Clear, v2 Supersede, Approve, Dispute, Payment)"]
     LedgerAPI["/api/ledger/briefing & /query\n(Morning Audio & AI Khata Search)"]
     NudgesAPI["POST /api/nudges/dispatch\n(5-Lang Cooldown Nudges)"]
     HooksAPI["Webhooks & Sandbox\n(/whatsapp/webhook, /payments/webhook, /sandbox/simulate)"]
@@ -52,7 +53,9 @@ flowchart TB
 
   Shell --> VoiceHook
   Shell --> PDF
+  Shell --> I18n
   Shell <--> LocalCache
+  Verify --> I18n
   Verify <--> LocalCache
   PDF --> Fonts
 
@@ -107,10 +110,15 @@ flowchart TB
 3. **AI Khata Search & Indic Phonetic Matching (`app/api/ledger/query/route.ts`, `lib/voiceParser.ts`):**
    - Interprets natural-language Hinglish, Hindi/Marathi Devanagari, Kannada, Tamil, and English Khata queries (`customer_balance`, `daily_sale`, `pending_summary`, `top_debtors`, `send_reminder`, `record_payment`).
    - Uses Gemini NLU classification when `GEMINI_API_KEY` is configured and falls back deterministically to `detectLedgerIntent()`, `transliterateIndicToLatin()`, and consonant-skeleton matching inside `disambiguateCustomerMatches()`. Server math sums SQLite `ledgerService.ts` rows only.
-4. **5-Language Bilingual PDF & High-DPI Indic Shaping (`lib/exportHelpers.ts`, `lib/translateBridge.ts`):**
-   - Customer language auto-resolves via `customers.preferred_lang` (when `lang_overridden = 1`) -> spoken `detectedLang` -> `"hi"`, keeping all numeric quantities and Rupee digits locked during translation (`translateBillContent()`).
-   - `getBilingualBillLabels(lang)` supplies localized headings, financial labels, totals, seal captions, and 7-day estimate validity copy for `en`, `hi`, `mr`, `kn`, and `ta`.
+4. **5-Language App UI Localization & Smart Bilingual PDFs (`lib/i18n.ts`, `lib/exportHelpers.ts`, `lib/translateBridge.ts`):**
+   - Full UI localization (`getUiStrings()`, `OWNER_LANGUAGE_OPTIONS`) starts in **English (`en`)** by default with a 1-tap header switcher (`EN / हि / म / ಕ / த`) persisted to SQLite `business_profile.default_lang` & `localStorage`, updating the shell, Khata, WhatsApp Bot, safety readback (`buildReadbackText(bill, ownerLang)`), and morning briefing (`GET /api/ledger/briefing?lang=...`).
+   - Buyer language auto-resolves via `customers.preferred_lang` (when `lang_overridden = 1`) -> spoken `detectedLang` -> `"hi"`, keeping all numeric quantities and Rupee digits locked during translation (`translateBillContent()`).
+   - `resolvePdfLanguagePair(ownerLang, customerLang)` pairs `OwnerLang + CustomerLang` cleanly and collapses automatically to `English + CustomerLang` when they match (avoiding redundant duplicate-language columns).
    - In the browser, `ensureBrowserFontLoaded()` loads `public/fonts/NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf` and `renderShapedIndicPng()` rasterizes Indic strings through an offscreen ~305 DPI `<canvas>` so browser HarfBuzz/CoreText shapes conjuncts and matras accurately before embedding crisp PNG slices into `jsPDF` (with Node font/ASCII fallback for tests).
+5. **Fixed Shell, Multi-Step Undo, Return Context & Workspace Controls (`app/page.tsx`, `WorkspaceSheets.tsx`, `app/api/bills/route.ts`):**
+   - Outer shell locks cleanly to `100dvh` with a fixed bottom thumb dock (`BottomNav.tsx`) and scrollable workspace container.
+   - Multi-step `billHistory` undo stack complements the 10s Undo Fix toast across consecutive voice/manual edits; `bolibill_return_ctx_v1` (`lib/storage.ts`) restores the contractor's exact tab/bill state when navigating back from `/verify/[billId]`.
+   - Overflow menu (`AppHeader.tsx`) exposes `AB0 Sandbox Simulator`, `Hackathon Demo Video` (`NEXT_PUBLIC_DEMO_VIDEO_URL`), `Saaras v4 Trade Keyterms`, `Business Profile`, `Buyer /verify`, and `Clear All Bills` (`DELETE /api/bills` -> `clearBillsInLedger()`, preserving `business_profile` and `rate_memory`), while `/api/metrics` stays active on the backend.
 
 ---
 
@@ -185,7 +193,7 @@ flowchart LR
   subgraph Lib["Core Modules (lib/)"]
     VoiceLib["useVoiceCapture.ts, voiceParser.ts\nspeech.ts, sarvamTts.ts, tradeVocabulary.ts"]
     MathLedgerLib["paise.ts, integrity.ts, db.ts\nledgerService.ts, rateMemory.ts, clientMappers.ts"]
-    BridgeHookLib["translateBridge.ts, webhookHandlers.ts\nexportHelpers.ts, storage.ts, env.ts, types.ts"]
+    BridgeHookLib["i18n.ts, translateBridge.ts, webhookHandlers.ts\nexportHelpers.ts, storage.ts, env.ts, types.ts"]
   end
 
   Pages --> UI
@@ -199,8 +207,9 @@ flowchart LR
 - **UI Entry & Portal:** [app/page.tsx](../app/page.tsx), [app/verify/[billId]/page.tsx](../app/verify/%5BbillId%5D/page.tsx), [app/layout.tsx](../app/layout.tsx), [app/globals.css](../app/globals.css)
 - **Active Components:** [components/bill/CreateVoiceDock.tsx](../components/bill/CreateVoiceDock.tsx), [components/bill/VerificationCard.tsx](../components/bill/VerificationCard.tsx), [components/bill/LineItemRow.tsx](../components/bill/LineItemRow.tsx), [components/bill/ReadbackBar.tsx](../components/bill/ReadbackBar.tsx), [components/ledger/CustomerKhataTab.tsx](../components/ledger/CustomerKhataTab.tsx), [components/bot/WhatsAppBotTab.tsx](../components/bot/WhatsAppBotTab.tsx), [components/layout/AppHeader.tsx](../components/layout/AppHeader.tsx), [components/layout/BottomNav.tsx](../components/layout/BottomNav.tsx), [components/layout/DesktopPerspectiveBar.tsx](../components/layout/DesktopPerspectiveBar.tsx), [components/layout/WorkspaceSheets.tsx](../components/layout/WorkspaceSheets.tsx), [components/BusinessProfileModal.tsx](../components/BusinessProfileModal.tsx), [components/ui/BottomSheet.tsx](../components/ui/BottomSheet.tsx), [components/ui/Toast.tsx](../components/ui/Toast.tsx)
 - **Server & Domain Modules:** [lib/db.ts](../lib/db.ts), [lib/ledgerService.ts](../lib/ledgerService.ts), [lib/integrity.ts](../lib/integrity.ts), [lib/paise.ts](../lib/paise.ts), [lib/voiceParser.ts](../lib/voiceParser.ts), [lib/rateMemory.ts](../lib/rateMemory.ts), [lib/tradeVocabulary.ts](../lib/tradeVocabulary.ts), [lib/translateBridge.ts](../lib/translateBridge.ts), [lib/webhookHandlers.ts](../lib/webhookHandlers.ts), [lib/sarvamTts.ts](../lib/sarvamTts.ts)
-- **Client & Shared Helpers:** [lib/useVoiceCapture.ts](../lib/useVoiceCapture.ts), [lib/clientMappers.ts](../lib/clientMappers.ts), [lib/exportHelpers.ts](../lib/exportHelpers.ts), [lib/speech.ts](../lib/speech.ts), [lib/storage.ts](../lib/storage.ts), [lib/types.ts](../lib/types.ts), [lib/env.ts](../lib/env.ts)
+- **Client & Shared Helpers:** [lib/i18n.ts](../lib/i18n.ts), [lib/useVoiceCapture.ts](../lib/useVoiceCapture.ts), [lib/clientMappers.ts](../lib/clientMappers.ts), [lib/exportHelpers.ts](../lib/exportHelpers.ts), [lib/speech.ts](../lib/speech.ts), [lib/storage.ts](../lib/storage.ts), [lib/types.ts](../lib/types.ts), [lib/env.ts](../lib/env.ts)
 - **API Routes (`app/api/`):** [health](../app/api/health/route.ts), [voice](../app/api/voice/route.ts), [parse](../app/api/parse/route.ts), [translate](../app/api/translate/route.ts), [bills](../app/api/bills/route.ts), [bills/sync](../app/api/bills/sync/route.ts), [bills/[id]](../app/api/bills/%5Bid%5D/route.ts), [approve](../app/api/bills/%5Bid%5D/approve/route.ts), [dispute](../app/api/bills/%5Bid%5D/dispute/route.ts), [payment](../app/api/bills/%5Bid%5D/payment/route.ts), [ledger/briefing](../app/api/ledger/briefing/route.ts), [ledger/query](../app/api/ledger/query/route.ts), [nudges/dispatch](../app/api/nudges/dispatch/route.ts), [whatsapp/webhook](../app/api/whatsapp/webhook/route.ts), [whatsapp/messages](../app/api/whatsapp/messages/route.ts), [payments/webhook](../app/api/payments/webhook/route.ts), [sandbox/simulate](../app/api/sandbox/simulate/route.ts), [metrics](../app/api/metrics/route.ts), [profile](../app/api/profile/route.ts)
+- **Test Suites (10 files, 98 tests):** [voiceParser.test.ts](../lib/voiceParser.test.ts), [integrity.test.ts](../lib/integrity.test.ts), [rateMemory.test.ts](../lib/rateMemory.test.ts), [translateBridge.test.ts](../lib/translateBridge.test.ts), [exportHelpers.test.ts](../lib/exportHelpers.test.ts), [i18n.test.ts](../lib/i18n.test.ts), [useVoiceCapture.test.ts](../lib/useVoiceCapture.test.ts), [uxHelpers.test.ts](../lib/uxHelpers.test.ts), [parse/route.test.ts](../app/api/parse/route.test.ts), [round3.test.ts](../app/api/round3.test.ts)
 - **Bundled Fonts & Container:** [public/fonts/NotoSansDevanagari-Regular.ttf](../public/fonts/NotoSansDevanagari-Regular.ttf), [public/fonts/NotoSansKannada-Regular.ttf](../public/fonts/NotoSansKannada-Regular.ttf), [public/fonts/NotoSansTamil-Regular.ttf](../public/fonts/NotoSansTamil-Regular.ttf), [Dockerfile](../Dockerfile), [docker-compose.yml](../docker-compose.yml), [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
 > **Note:** Legacy Round 1/2 files (`components/VoiceRecorder.tsx`, `components/VerificationCard.tsx`, `components/PendingBillsTab.tsx`) remain untouched in git only as historical artifacts and are not imported by the active Round 3 app.
@@ -216,5 +225,5 @@ flowchart LR
 | **NLU Extraction & Khata AI** | Gemini (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`) for JSON extraction & Khata classification | `lib/voiceParser.ts` + `transliterateIndicToLatin()` + skeleton matching |
 | **Math, Integrity & Auth** | `lib/paise.ts` & `lib/integrity.ts` (integer paise, canonical SHA-256 seals, timing-safe HMAC) | Same deterministic server core runs offline with zero external keys |
 | **Embedded Persistence** | Node `node:sqlite` (`/app/data/bolibill.db` Docker volume; `/tmp/bolibill.db` serverless fallback) | `localStorage` draft sync (`POST /api/bills/sync`) + `?d=` seal-checked snapshots |
-| **Bilingual PDF & QR** | `jsPDF` + `qrcode` + bundled Devanagari/Kannada/Tamil fonts + high-DPI `<canvas>` Indic shaping | Runs 100% client-side with ASCII/TTF fallback in headless test environments |
-| **CI & Containerization** | GitHub Actions (`tsc`, `vitest`, `next build`, `docker compose build`) + Next.js standalone image | `docker compose up --build` boots cleanly on port `3000` without `.env` |
+| **5-Lang App UI & PDF/QR** | `lib/i18n.ts` (`EN/HI/MR/KN/TA` owner shell), `jsPDF` + `qrcode`, `resolvePdfLanguagePair()`, bundled Indic fonts + high-DPI `<canvas>` shaping | Runs 100% client-side with ASCII/TTF fallback in headless tests and English-default 1-tap switching |
+| **CI & Automated Proof** | GitHub Actions (`tsc`, `vitest` — **98 tests / 10 files**, `next build`, `docker compose build`) + Next.js standalone image | `docker compose up --build` boots cleanly on port `3000` without `.env` (`DELETE /api/bills` reset included) |

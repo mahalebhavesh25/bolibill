@@ -1793,3 +1793,23 @@ export function upsertBusinessProfileInLedger(
 
   return next;
 }
+
+/**
+ * Clears all bills, customers, payments, nudges, WhatsApp logs, and pilot events
+ * while preserving the merchant's Business Profile and Rate Memory.
+ */
+export function clearBillsInLedger(db: DatabaseSync = getDb()): {
+  cleared: true;
+} {
+  return withImmediateTransaction(db, () => {
+    db.exec(`
+      DELETE FROM payments;
+      DELETE FROM nudges;
+      DELETE FROM whatsapp_messages;
+      DELETE FROM pilot_events;
+      DELETE FROM bills;
+      DELETE FROM customers;
+    `);
+    return { cleared: true };
+  });
+}

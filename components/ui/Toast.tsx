@@ -36,7 +36,7 @@ export default function Toast({
             className="min-h-9 inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition"
           >
             <RotateCcw className="h-3 w-3" />
-            Undo Fix ({undoSecondsLeft}s)
+            Undo ({undoSecondsLeft}s)
           </button>
         )}
         <button

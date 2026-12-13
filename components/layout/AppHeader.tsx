@@ -28,7 +28,9 @@ interface AppHeaderProps {
   onConfirmCommand: () => void;
   onUndoCommand: () => void;
   onVoiceFixCommand: (spoken: string) => void;
-  onOpenSheet: (sheet: "simulator" | "demo" | "keyterms" | "profile") => void;
+  onOpenSheet: (
+    sheet: "simulator" | "demo" | "keyterms" | "profile" | "clear"
+  ) => void;
   onSaveVerifyReturnContext?: () => void;
 }
 
@@ -204,6 +206,20 @@ export default function AppHeader({
                     <span>→</span>
                   </Link>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSheet("clear");
+                  }}
+                  className="w-full px-4 py-3 text-left hover:bg-rose-50 flex items-center justify-between font-bold text-rose-700 border-t border-slate-100"
+                >
+                  <span>🗑️ {t.menuClearBills}</span>
+                  <span className="text-[10px] font-mono text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
+                    Reset
+                  </span>
+                </button>
               </div>
             )}
           </div>

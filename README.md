@@ -1,16 +1,19 @@
 # BoliBill — Bolkar Bill Banao
 
-> **Scaler × Wispr Flow Hackathon ("India Runs on Voice") — Round 2 Prototype**  
+> **Scaler × Wispr Flow Hackathon ("India Runs on Voice") — Round 3 Finale (Bengaluru · 13 Dec 2026)**  
 > Track: *Livelihoods & Small Business*
 
-BoliBill turns a 15-second spoken Hinglish or English note into a verified, itemized bilingual Estimate or Invoice PDF with an embedded UPI QR code and 1-tap WhatsApp sharing—plus spoken self-corrections, Scope-Lock revisions (`Revised v2`), and culturally calibrated *Udhaar* payment reminders.
+BoliBill turns a 15-second voice note in **5 Indian languages + Auto detection** (`Auto / हिन्दी / मराठी / ಕನ್ನಡ / தமிழ் / English`) into a **SHA-256 tamper-sealed**, itemized bilingual Estimate/Invoice PDF with an embedded UPI QR code, a zero-login Buyer Sign-Off portal (`/verify/[billId]`), a 5-language Owner/Buyer Khata & Dues ledger, and closed-loop WhatsApp/UPI webhook reconciliation.
 
 <p align="center">
-  <img src="docs/tech-stack.png" width="480" alt="BoliBill Architecture & Tech Stack" />
+  <img src="docs/poster.png" width="760" alt="BoliBill Round 3 Finale Poster" />
 </p>
 
 <p align="center">
-  <a href="docs/ARCHITECTURE.md">Full Architecture Diagrams</a>
+  <a href="docs/ARCHITECTURE.md">Architecture Docs</a> ·
+  <a href="docs/architecture.html">Visual Architecture</a> ·
+  <a href="docs/UML.md">Complete UML Diagrams</a> ·
+  <a href="docs/BoliBill-Pitch-Deck.pdf">Pitch Deck PDF</a>
 </p>
 
 ---
@@ -31,47 +34,44 @@ Then open **http://localhost:3000** (and verify health at `http://localhost:3000
 
 | Mode | Condition | STT / TTS Engine | Parser & Deterministic Math |
 | :--- | :--- | :--- | :--- |
-| **Local Zero-Key (Default)** | No `.env` / no API keys | Browser Web Speech API (`SpeechRecognition` + `speechSynthesis`) + Wispr Flow / Text fallback | Deterministic `lib/voiceParser.ts` + TypeScript arithmetic |
-| **Hybrid Cloud (Optional)** | `SARVAM_API_KEY` and/or `GEMINI_API_KEY` set in env | Server-side `/api/voice` (`saarika:v2.5` STT & `bulbul:v2` TTS when `SARVAM_API_KEY` is set) with local fallback | Server-side `/api/parse` (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` when `GEMINI_API_KEY` is set; else `lib/voiceParser.ts`) + `recalculateBill()` |
+| **Local Zero-Key (Default)** | No `.env` / no API keys | Single-stream `MediaRecorder` / Web `SpeechRecognition` (`detectTranscriptLanguage()`) + Wispr Flow / Text fallback + `speechSynthesis` readback | Deterministic `lib/voiceParser.ts` + `lib/paise.ts` integer-paise arithmetic |
+| **Hybrid Cloud (Optional)** | `SARVAM_API_KEY` and/or `GEMINI_API_KEY` set in env | Server `/api/voice` (`saaras:v4` codemix with top-50 trade keyterms `-> saarika:v2.5`, `bulbul:v4-flash -> v3 -> v2` TTS) with local fallback | Server `/api/parse` & `/api/ledger/query` (`gemini-3.5-flash-lite -> gemini-3.1-flash-lite` JSON NLU only; else `lib/voiceParser.ts`) + `calculateBillTotals()` |
 
-All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `process.env.GEMINI_API_KEY` are lazy-checked only inside API routes). Every line subtotal, 18% GST calculation, grand total, and advance amount is computed deterministically in TypeScript—never by an LLM. Default shop branding starts cleanly as **Mahale Merchants** (`mahalemerchants@upi`).
+All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `process.env.GEMINI_API_KEY` are lazy-checked only inside API routes). Every line subtotal, 18% GST calculation, grand total, partial payment, and running balance is computed strictly in TypeScript integer-paise arithmetic—never by an LLM. Default shop branding starts cleanly as **Mahale Merchants** (`mahalemerchants@upi`).
 
 ---
 
 ## Core Features
 
-1. **Bolkar Bill Banao (Voice Capture + 3 Instant Demos)**
-   - Pulsing microphone button (`hi-IN` Hinglish / `en-IN` toggle) with live audio visualizer and transcript preview (`"Sun raha hoon..."`).
-   - Collapsible **Type / Wispr Flow Dictate** fallback.
-   - **3 Preloaded Demo Buttons** running the real parser + spoken TTS readback:
-     - *Painter Estimate*: Handles mid-sentence self-correction (`"4 nahi 5 bucket kar do"`) -> ₹34,500 total, 50% advance ₹17,250.
-     - *Hardware Bill (GST)*: Recognizes Indian trade units (`coil`, `dabba`, `piece`) + 18% GST.
-     - *Scope Revision*: Appends on-site additions to create `Revised v2`.
-2. **Deterministic Indian Number & Self-Correction Engine (`lib/voiceParser.ts`)**
-   - Normalizes Indian spoken numbers & fractions (`ek..das`, `saade chaar hazaar` -> `4500`, `dedh hazaar` -> `1500`, `dhai hazaar` -> `2500`, `sawa do hazaar` -> `2250`, `ek lakh` -> `100000`, `pachas percent` -> `50%`).
-   - Overwrites existing `qty` or `rate` on self-corrections (`nahi`, `sorry`, `badal do`, `kar do`) instead of duplicating rows.
-   - Flags missing rates (`needsReview: true`) and high-value bills (`> ₹5,00,000`).
-3. **5-Second Verification & Audio Readback**
-   - Auto-plays spoken confirmation via `speechSynthesis` with Mute & Replay controls.
-   - **"Speak Fix"** continuous listening mode (3.5s silence auto-stop or tap-to-stop) to modify rates/GST in place without re-dictating the whole bill.
-   - **Download PDF** (bilingual English + Hinglish labels, 7-day Estimate validity note, + embedded UPI QR via `jspdf` + `qrcode`) & **Send on WhatsApp** (clean UPI ID + Amount Due summary without raw URL-encoded `upi://pay`, optional 10-digit unsaved `wa.me/91<digits>` routing, never auto-sent).
-4. **Pending Bills ("Udhaar")**
-   - Saved in browser `localStorage` (no database or login wall).
-   - Paid/Pending toggle, **Add Scope (Voice)** for `Revised v2`, and **Remind** drawer with **Gentle / Firm / Final** Hinglish templates + TTS preview + WhatsApp share.
+1. **Bolkar Bill Banao (`Create` Tab + Fixed `100dvh` Bottom Nav)**
+   - Floating `76px` pulsing hero mic with 5-bar `AudioContext` RMS equalizer, **6-locale voice input chip strip** (`Auto | हिन्दी | मराठी | ಕನ್ನಡ | தமிழ் | English`), and collapsible **Wispr Flow / Text Dictation** fallback drawer.
+   - **3 Preloaded Quick Demo Scenarios** + **Recent Customer Chips** calling the real parser + localized safety audio readback.
+2. **Deterministic Indian Number, Self-Correction & Rate Memory Engine (`lib/voiceParser.ts`, `lib/rateMemory.ts`)**
+   - Normalizes Indian spoken numbers & fractions (`ek..das`, `saade chaar hazaar -> 4500`, `dedh hazaar -> 1500`, `dhai hazaar -> 2500`, `sawa do hazaar -> 2250`, `ek lakh -> 100000`, `pachas percent -> 50%`) and handles Indic phonetic matching (`transliterateIndicToLatin()`).
+   - Overwrites existing `qty` or `rate` on self-corrections (`"4 nahi 5 bucket kar do"`) instead of duplicating rows.
+   - Auto-fills omitted rates from 8 pre-seeded + learned SQLite `rate_memory` entries, flags price updates (`Updated: ₹X -> ₹Y`), and enforces a server-side `Rate TBD` gate (`HTTP 409 RATE_TBD_UNRESOLVED`).
+3. **2-Phase Verification, 5-Lang UI & Smart Bilingual PDF (`lib/i18n.ts`, `lib/exportHelpers.ts`)**
+   - **1-Tap Owner App Language Switcher** (`EN / हि / म / ಕ / த`, defaulting to English) persisted in SQLite `business_profile`, plus multi-step `billHistory` undo & 10-second `Undo Fix` toast recovery.
+   - **Step 1 (Verify & Fix):** Localized 5-second audio readback with Mute/Replay, hands-free `"Haan"` / `"Undo"` voice confirmation, and continuous `"Speak Fix"`.
+   - **Step 2 (Bridge & Dispatch):** Zero-click Buyer Language auto-matching (`customers.preferred_lang -> detectedLang -> hi`), locked-digit 5-language translation (`Owner View | Customer View`), high-DPI `<canvas>` Indic-shaped **Bilingual PDF** (`resolvePdfLanguagePair()` collapsing matching languages to `English + CustomerLang` + bundled Devanagari/Kannada/Tamil fonts + UPI QR + SHA-256 `shortSeal` + 7-day Estimate validity), and clean `wa.me` WhatsApp dispatch.
+4. **Khata & Dues, Public Buyer Portal & Two-Way WhatsApp Bot**
+   - **Khata Ledger (`CustomerKhataTab`):** Customer-grouped dues, `Aaj ka Hisaab` morning audio briefing (`GET /api/ledger/briefing`), AI multilingual Khata search (`/api/ledger/query`), atomic `BEGIN IMMEDIATE` partial payments (`+ Payment`), `Revised v2` Scope-Lock (`SUPERSEDED` parent + `paid_paise` carryover), and cooldown-guarded 5-language **Gentle / Firm / Final** nudges.
+   - **Buyer Sign-Off Portal (`/verify/[billId]`):** Zero-login public digital *parchi* with `NEW IN v2` diffs, bilingual toggle + audio summary, scannable UPI QR, **1-Tap Approve Scope**, **Flag Scope Issue (`DISPUTED`)**, SHA-256 tamper lock (`INTEGRITY_FAILED`), and context-preserving Back navigation.
+   - **WhatsApp Bot & Workspace Tools (`⋮`):** Live scrollable chat feed, `AB0` Closed-Loop Sandbox Simulator, embedded Hackathon Demo Video modal (`NEXT_PUBLIC_DEMO_VIDEO_URL`), Saaras v4 top-50 keyterms inspector, and safe `Clear All Bills` (`DELETE /api/bills`, keeping Business Profile & Rate Memory intact).
 
 ---
 
-## Round 3 Architecture & 60+ Parser Test Proof
+## Round 3 Hardened Architecture & 98 Automated Tests Proof
 
-| Pillar | What Was Added (Round 3 Backend, Data & Webhooks) | Key Files / Endpoints |
+| Pillar | What Was Built (Round 3 Hardened Backend, 5-Lang UI & Webhooks) | Key Files / Endpoints |
 | :--- | :--- | :--- |
-| **`AB0` Integrity Core & Sandbox** | Integer-paise deterministic arithmetic (`toPaise`, `calculateBillTotals`), canonical SHA-256 seals (`computeBillHash`), and zero-key webhook/payment simulator | `lib/paise.ts`, `lib/integrity.ts`, `POST /api/sandbox/simulate` |
-| **`F1` Embedded SQLite Ledger** | Persistent SQLite schema (`node:sqlite`, `/app/data/bolibill.db` + `/tmp` fallback) with `customers`, `bills`, `payments`, partial repayments (`PARTIAL`/`PAID`), revision diffs (`v1 -> v2`), and idempotent `localStorage` migration | `lib/db.ts`, `lib/ledgerService.ts`, `/api/bills`, `/api/bills/[id]`, `/api/bills/[id]/payment`, `/api/bills/sync` |
-| **`F2`/`F3` Rate Memory & Voice Ledger** | 8 pre-seeded contractor items, automatic rate-memory upsert & price-change alerts, `Rate TBD` safe exclusions, spoken ledger queries, customer disambiguation, `"Haan"`/`"Undo"` classifier & morning audio briefing | `lib/rateMemory.ts`, `lib/voiceParser.ts`, `GET /api/ledger/briefing` |
-| **`F4`/`F5` Native PDF, `bulbul:v4-flash` & Metrics** | Bundled `NotoSansDevanagari-Regular.ttf` native-script support, SHA-256 `shortSeal` + verification QR on PDFs, `bulbul:v4-flash` TTS fallback chain, SQLite telemetry + CSV export | `public/fonts/NotoSansDevanagari-Regular.ttf`, `lib/exportHelpers.ts`, `/api/voice`, `/api/metrics`, `/api/health` |
-| **`AB4`/`AB2` Keyterm STT & Language Bridge** | Top-50 SQLite material keyterm biasing for Sarvam `saaras:v4` (`codemix`) and 5-language (`en`/`hi`/`mr`/`kn`/`ta`) numeric-locked translation bridge + dual-language PDF output | `lib/tradeVocabulary.ts`, `lib/translateBridge.ts`, `POST /api/parse` |
-| **`AB1`/`AB3`/`AB5` WhatsApp Bot, Seal & UPI** | Two-way Meta WhatsApp Cloud API bot (`wamid` dedupe, HMAC verify, forwarded customer orders, interactive replies), cryptographic Scope-Lock `/approve`, Razorpay/UPI HMAC reconciliation & regional voice-note nudges | `/api/whatsapp/webhook`, `/api/whatsapp/messages`, `/api/bills/[id]/approve`, `/api/payments/webhook`, `/api/nudges/dispatch` |
-| **`F0` CI & Automated Benchmark** | 69+ automated Vitest tests covering pan-India dialects, Indian fractions, ledger intents, SHA-256 seals, SQLite partial payments, and zero-key fallback webhooks + GitHub Actions CI | `.github/workflows/ci.yml`, `lib/*.test.ts`, `app/api/*.test.ts` |
+| **`AB0` Integrity Core & Sandbox** | Integer-paise deterministic arithmetic (`toPaise`, `calculateBillTotals`), canonical SHA-256 seals (`computeBillHash`, `verifyBillIntegrity`), timing-safe HMAC verification (`verifyHmacSha256`), and zero-key webhook/payment simulator | `lib/paise.ts`, `lib/integrity.ts`, `POST /api/sandbox/simulate` |
+| **`F1` Embedded SQLite Ledger** | Persistent 8-table `node:sqlite` schema (`/app/data/bolibill.db` + `/tmp` fallback) with `BEGIN IMMEDIATE` atomic payments, unique `reference` idempotency, overpayment guard (`409`), `v1 -> SUPERSEDED -> v2` diffs, `DELETE /api/bills` reset, and `localStorage` `/sync` | `lib/db.ts`, `lib/ledgerService.ts`, `/api/bills`, `/api/bills/[id]`, `/api/bills/[id]/payment`, `/api/bills/sync` |
+| **`F2`/`F3` Rate Memory & Voice Ledger** | 8 pre-seeded contractor items, fuzzy recall, automatic price-change alerts, `Rate TBD` server gating (`409`), multilingual Khata AI Search (`/api/ledger/query` + `transliterateIndicToLatin`), customer disambiguation, `"Haan"`/`"Undo"` classifier & morning audio briefing | `lib/rateMemory.ts`, `lib/voiceParser.ts`, `GET /api/ledger/briefing`, `POST /api/ledger/query` |
+| **`F4`/`F5` 5-Lang UI, Canvas Indic PDFs & TTS** | Full 5-language Owner UI (`lib/i18n.ts`), high-DPI `<canvas>` Indic shaping (`NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf`), smart `resolvePdfLanguagePair()`, SHA-256 `shortSeal` + QR on PDFs, `bulbul:v4-flash` fallback chain, SQLite telemetry + health check | `lib/i18n.ts`, `public/fonts/`, `lib/exportHelpers.ts`, `/api/voice`, `/api/metrics`, `/api/health`, `/api/profile` |
+| **`AB4`/`AB2` Keyterm STT & Language Bridge** | Top-50 SQLite material keyterm biasing for Sarvam `saaras:v4` (`codemix`, `language_code: "unknown"` in `auto` mode) and 5-language (`en`/`hi`/`mr`/`kn`/`ta`) numeric-locked translation bridge + per-customer `preferred_lang` memory | `lib/tradeVocabulary.ts`, `lib/translateBridge.ts`, `POST /api/parse`, `POST /api/translate` |
+| **`AB1`/`AB3`/`AB5` WhatsApp Bot, Sign-Off & UPI** | Two-way Meta WhatsApp Cloud API bot (`wamid` dedupe, `X-Hub-Signature-256` HMAC, outbox backoff `30s * 2^n`), Buyer Scope Sign-Off & Dispute (`/approve`, `/dispute`), Razorpay/UPI HMAC reconciliation & 5-language cooldown nudges | `/api/whatsapp/webhook`, `/api/whatsapp/messages`, `/api/bills/[id]/approve`, `/api/bills/[id]/dispute`, `/api/payments/webhook`, `/api/nudges/dispatch` |
+| **`F0` CI & Automated Benchmark** | **98 passing Vitest tests across 10 files** covering pan-India dialects, Indic scripts, fractions, i18n, ledger intents, SHA-256 seals, `Rate TBD` / overpayment `409` gates, HMAC auth, and zero-key API fallbacks + GitHub Actions CI | `.github/workflows/ci.yml`, `lib/*.test.ts`, `app/api/*.test.ts` |
 
 ---
 
@@ -80,7 +80,7 @@ All API keys remain strictly server-side (`process.env.SARVAM_API_KEY` and `proc
 ```bash
 npm install
 npx tsc --noEmit # TypeScript type verification (0 errors)
-npm test         # Runs 60+ Vitest tests across parser, integrity, rate-memory, translation & APIs
+npm test         # Runs 98 Vitest tests across 10 files (parser, i18n, integrity, rate-memory, translation, PDF & APIs)
 npm run build    # Production Next.js build
 npm run dev      # Starts dev server on http://localhost:3000
 ```

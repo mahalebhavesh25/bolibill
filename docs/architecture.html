@@ -166,7 +166,7 @@
       <div class="eyebrow">Scaler × Wispr Flow Hackathon · Round 3 Finale (Hardened)</div>
       <h1>BoliBill — Visual Architecture Reference</h1>
       <p class="subtitle">
-        Zero-Key Docker SQLite + Optional Sarvam/Gemini Cloud Hybrid · Daylight Parchi 3-Tab Shell &amp; Buyer Portal · 0% LLM Arithmetic
+        Zero-Key Docker SQLite + Optional Sarvam/Gemini Cloud Hybrid · Fixed 100dvh 5-Lang Daylight Parchi Shell &amp; Buyer Portal · 0% LLM Arithmetic
       </p>
     </div>
   </header>
@@ -200,18 +200,19 @@
       </div>
       <div class="mermaid">
 flowchart TB
-  subgraph Client["Client Layer (Daylight Parchi UI + Public Buyer Portal)"]
-    Shell["3-Tab Shell (app/page.tsx): Create, Khata & Dues, WhatsApp Bot"]
-    Verify["Public Buyer Portal (app/verify/[billId]/page.tsx)"]
+  subgraph Client["Client Layer (5-Lang Daylight Parchi UI + Public Buyer Portal)"]
+    Shell["Fixed 100dvh 3-Tab Shell (app/page.tsx): Create, Khata, Bot + Multi-Step Undo"]
+    Verify["Public Buyer Portal (app/verify/[billId]/page.tsx): Return-Context Back Nav"]
     VoiceHook["Unified Voice Capture (lib/useVoiceCapture.ts): MediaRecorder + RMS / Web Speech"]
-    PDF["Bilingual PDF & QR (lib/exportHelpers.ts): Canvas Indic Shaping + jsPDF"]
-    LS["localStorage Cache & Portable ?d= Continuity Snapshots"]
+    PDF["Smart Bilingual PDF & QR (lib/exportHelpers.ts): Owner+Buyer Pair + Canvas Shaping"]
+    I18n["5-Lang UI Dictionary (lib/i18n.ts): EN / HI / MR / KN / TA"]
+    LS["localStorage & ReturnCtx (Drafts, Profile, ?d= Snapshots)"]
   end
 
   subgraph Server["Next.js Route Handlers (app/api/*)"]
     VoiceAPI["/api/voice (Saaras v4 + Top-50 Keyterms / Bulbul v4-flash -> v3 -> v2)"]
     ParseAPI["/api/parse & /api/translate (Gemini NLU or Local Bridge)"]
-    BillsAPI["/api/bills/* & /sync (Create, Scope v2, Approve, Dispute, Payment)"]
+    BillsAPI["/api/bills/* & /sync (GET/POST/DELETE Clear, Scope v2, Approve, Dispute, Pay)"]
     LedgerAPI["/api/ledger/briefing & /query (Morning Audio + AI Khata Search)"]
     HookAPI["/api/nudges/dispatch, /whatsapp/*, /payments/webhook, /sandbox/simulate"]
     OpsAPI["/api/health, /api/metrics, /api/profile"]
@@ -228,7 +229,9 @@ flowchart TB
 
   Shell --> VoiceHook
   Shell --> PDF
+  Shell --> I18n
   Shell <--> LS
+  Verify --> I18n
   Verify <--> LS
   PDF --> Fonts
 
@@ -276,11 +279,11 @@ sequenceDiagram
   Voice-->>UI: Saaras v4 transcript + detectedLang (or Web Speech / Wispr fallback)
   UI->>NLU: POST /api/parse (or /api/ledger/query for Khata AI Search)
   NLU-->>UI: Draft + Rate Memory (spoken/memory/tbd) + Disambiguation + 5s Readback
-  C->>UI: Speak Fix / Hands-free "Haan" or Tap Confirm Bill
+  C->>UI: Speak Fix / Multi-Step Undo or Tap Confirm Bill
   UI->>Ledger: POST /api/bills (409 on Rate TBD; else BEGIN IMMEDIATE + SHA-256 seal)
   Ledger-->>UI: Sealed Bill (shortSeal) + Portable ?d= Snapshot
-  UI->>Out: Bilingual 5-Lang PDF (Canvas Indic Shaping + UPI QR) or Clean WhatsApp Link
-  B->>Portal: Open /verify/[billId]?d=snapshot (hydrates cold /tmp via SHA-256 check)
+  UI->>Out: Smart Bilingual PDF (Owner+Buyer Pair + Canvas Shaping + UPI QR) or WhatsApp Link
+  B->>Portal: Open /verify/[billId]?d=snapshot (hydrates cold /tmp via SHA-256 check; context Back nav)
   B->>Portal: Approve Scope (SCOPE_APPROVED), Flag Issue (DISPUTED), or Pay UPI
   Portal->>Ledger: POST approve / dispute / payment (or HMAC Webhook / AB0 Simulator)
   Ledger-->>Portal: Idempotent PAID Settlement + PAID_RECEIPT Enqueued
@@ -295,9 +298,9 @@ sequenceDiagram
       <div class="mermaid">
 flowchart LR
   subgraph AppDir["app/ & Pages"]
-    AppMain["page.tsx, layout.tsx, globals.css - 3-Tab Daylight Parchi Mobile Shell"]
-    AppVerify["verify/[billId]/page.tsx - Zero-Login Buyer Sign-Off & Bilingual PDF Portal"]
-    ApiBills["api/bills/* & /sync - Create, Scope v2 Supersede, Approve, Dispute, Payment"]
+    AppMain["page.tsx, layout.tsx, globals.css - Fixed 100dvh 5-Lang Daylight Parchi Shell"]
+    AppVerify["verify/[billId]/page.tsx - Buyer Sign-Off, ReturnCtx Back & Bilingual PDF Portal"]
+    ApiBills["api/bills/* & /sync - Create, Clear All (DELETE), Scope v2, Approve, Dispute, Pay"]
     ApiVoice["api/voice, api/parse, api/translate, api/ledger/{briefing,query}, api/nudges/dispatch"]
     ApiHooks["api/whatsapp/*, api/payments/webhook, api/sandbox/simulate, api/health, api/metrics, api/profile"]
   end
@@ -305,14 +308,14 @@ flowchart LR
   subgraph CompDir["components/"]
     CompBill["bill/: CreateVoiceDock, VerificationCard, LineItemRow, ReadbackBar"]
     CompTabs["ledger/CustomerKhataTab.tsx & bot/WhatsAppBotTab.tsx"]
-    CompLayout["layout/: AppHeader, BottomNav, DesktopPerspectiveBar, WorkspaceSheets"]
+    CompLayout["layout/: AppHeader (5-Lang + Menu), BottomNav (Fixed), DesktopPerspectiveBar, WorkspaceSheets (Sim, Demo, Keyterms, Clear)"]
     CompShared["ui/{BottomSheet,Toast}.tsx & BusinessProfileModal.tsx"]
   end
 
   subgraph LibDir["lib/ & Assets"]
     LibVoice["useVoiceCapture.ts, voiceParser.ts, speech.ts, sarvamTts.ts, tradeVocabulary.ts"]
     LibCore["paise.ts, integrity.ts, db.ts, ledgerService.ts, rateMemory.ts, clientMappers.ts"]
-    LibOut["translateBridge.ts, webhookHandlers.ts, exportHelpers.ts, storage.ts, env.ts, types.ts"]
+    LibOut["i18n.ts, translateBridge.ts, webhookHandlers.ts, exportHelpers.ts, storage.ts, env.ts, types.ts"]
     FontsDir["public/fonts/: NotoSans{Devanagari,Kannada,Tamil}-Regular.ttf"]
   end
 
@@ -364,8 +367,12 @@ flowchart LR
             <td>Embedded <code>node:sqlite</code> (<code>lib/db.ts</code>, 8 tables persisted to Docker volume <code>bolibill_data:/app/data</code> or serverless <code>/tmp/bolibill.db</code>), paired with seal-verified portable <code>?d=</code> / <code>billSnapshot</code> continuity and <code>POST /api/bills/sync</code>.</td>
           </tr>
           <tr>
-            <td><strong>5-Lang Bilingual PDF &amp; QR</strong></td>
-            <td><code>lib/exportHelpers.ts</code> renders high-DPI offscreen <code>&lt;canvas&gt;</code> Indic shaping with bundled <code>NotoSansDevanagari</code>, <code>NotoSansKannada</code>, and <code>NotoSansTamil</code> fonts alongside locked-digit translations, UPI QR codes, and SHA-256 verification seals.</td>
+            <td><strong>5-Lang App UI &amp; Bilingual PDF</strong></td>
+            <td><code>lib/i18n.ts</code> starts in English with 1-tap owner switching (<code>EN/हि/म/ಕ/த</code>) persisted in <code>business_profile</code>; <code>lib/exportHelpers.ts</code> uses <code>resolvePdfLanguagePair()</code> (collapsing matching languages to <code>English + CustomerLang</code>) + high-DPI offscreen <code>&lt;canvas&gt;</code> Indic shaping across bundled Devanagari, Kannada, and Tamil TTF fonts.</td>
+          </tr>
+          <tr>
+            <td><strong>Fixed Shell, Undo &amp; Operations</strong></td>
+            <td>Fixed <code>100dvh</code> bottom dock (<code>BottomNav</code>), multi-step <code>billHistory</code> Undo stack, return-context <code>/verify</code> Back navigation (<code>bolibill_return_ctx_v1</code>), in-app Hackathon Demo Video modal (<code>NEXT_PUBLIC_DEMO_VIDEO_URL</code>), and safe <code>DELETE /api/bills</code> reset preserving Rate Memory &amp; Business Profile. Verified by <strong>98 Vitest tests across 10 files</strong>.</td>
           </tr>
         </tbody>
       </table>

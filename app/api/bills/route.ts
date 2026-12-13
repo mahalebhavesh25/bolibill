@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfiguredApiKey } from "@/lib/env";
 import {
+  clearBillsInLedger,
   createBillInLedger,
   ensureBillSnapshotInLedger,
   LedgerConflictError,
@@ -25,6 +26,21 @@ export async function GET(req: NextRequest) {
       : "local-zero-key";
 
   return NextResponse.json({ ok: true, mode, ...data }, { status: 200 });
+}
+
+export async function DELETE() {
+  try {
+    const result = clearBillsInLedger();
+    return NextResponse.json({ ok: true, ...result }, { status: 200 });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "Failed to clear bills ledger.",
+      },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {

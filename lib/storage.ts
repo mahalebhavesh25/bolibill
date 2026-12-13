@@ -12,6 +12,7 @@ const BILLS_KEY = "bolibill_bills_v1";
 const PROFILE_KEY = "bolibill_profile_v1";
 const BOT_MESSAGES_KEY = "bolibill_bot_messages_v1";
 const RETURN_CTX_KEY = "bolibill_return_ctx_v1";
+const SKIP_SEED_KEY = "bolibill_skip_seed_v1";
 
 export type ContractorTab = "create" | "khata" | "bot";
 
@@ -110,6 +111,12 @@ export function saveBills(bills: Bill[]): void {
 export function seedInitialBillsIfEmpty(): Bill[] {
   const existing = loadBills();
   if (existing.length > 0) return existing;
+  if (
+    typeof window !== "undefined" &&
+    window.localStorage.getItem(SKIP_SEED_KEY) === "1"
+  ) {
+    return [];
+  }
 
   const seeded = parseVoiceBill(
     "Vikram Contractor ka bill banao: Birla Opus Primer 3 bucket 1,450 each, Putty 5 bag 650 each, Roller aur brush 850"
@@ -125,6 +132,13 @@ export function seedInitialBillsIfEmpty(): Bill[] {
 }
 
 export function upsertBill(bill: Bill): Bill[] {
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(SKIP_SEED_KEY);
+    } catch {
+      // ignore storage restriction
+    }
+  }
   const bills = loadBills();
   const idx = bills.findIndex((b) => b.id === bill.id);
   const next =
@@ -133,6 +147,18 @@ export function upsertBill(bill: Bill): Bill[] {
       : [bill, ...bills];
   saveBills(next);
   return next;
+}
+
+export function clearStoredBillsAndBotCache(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(BILLS_KEY);
+    window.localStorage.removeItem(BOT_MESSAGES_KEY);
+    window.localStorage.setItem(SKIP_SEED_KEY, "1");
+    window.sessionStorage.removeItem(RETURN_CTX_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function getBotMessageDedupeKey(msg: WhatsAppMessageRecord): string {

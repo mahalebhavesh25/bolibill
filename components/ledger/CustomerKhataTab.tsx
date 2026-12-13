@@ -826,14 +826,14 @@ export default function CustomerKhataTab({
 
   return (
     <div className="space-y-4">
-      {/* Dark Hero Total Receivable Card + Aaj ka Hisaab Morning Briefing */}
-      <section className="bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-800 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold block">
-              Total Receivable · SQLite
+      {/* Dark Hero Total Receivable Card + Morning Briefing */}
+      <section className="bg-slate-900 text-white rounded-2xl p-4 shadow-md border border-slate-800 space-y-3 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold block truncate">
+              {t.totalReceivableLabel} · SQLite
             </span>
-            <div className="text-[32px] leading-tight font-extrabold font-mono tabular-nums mt-0.5">
+            <div className="text-2xl sm:text-[30px] leading-tight font-extrabold font-mono tabular-nums mt-0.5 break-all">
               ₹{fromPaise(totalReceivablePaise).toLocaleString("en-IN")}
             </div>
           </div>
@@ -841,12 +841,12 @@ export default function CustomerKhataTab({
           <button
             type="button"
             onClick={() => void handleMorningBriefing()}
-            className="min-h-12 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow shrink-0 transition"
+            className="min-h-11 max-w-full px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow shrink-0 transition"
           >
             <Volume2
-              className={`h-4 w-4 ${briefingSpeaking ? "animate-pulse" : ""}`}
+              className={`h-4 w-4 shrink-0 ${briefingSpeaking ? "animate-pulse" : ""}`}
             />
-            <span>
+            <span className="truncate">
               {briefingSpeaking ? t.stopAudioBtn : t.morningBriefingBtn}
             </span>
           </button>

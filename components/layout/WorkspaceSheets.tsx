@@ -8,34 +8,42 @@ import {
   DEFAULT_DEMO_VIDEO_URL,
   toYouTubeEmbedUrl,
 } from "@/lib/env";
+import { getUiStrings } from "@/lib/i18n";
 import type { LedgerBillRow } from "@/lib/ledgerService";
 import { fromPaise } from "@/lib/paise";
 import {
+  clearStoredBillsAndBotCache,
   loadBotMessages,
   mergeBotMessages,
   saveBotMessages,
   upsertBill,
 } from "@/lib/storage";
-import type { WhatsAppMessageRecord } from "@/lib/types";
+import type { TargetLanguage, WhatsAppMessageRecord } from "@/lib/types";
 
 interface WorkspaceSheetsProps {
-  activeSheet: "simulator" | "demo" | "keyterms" | null;
+  activeSheet: "simulator" | "demo" | "keyterms" | "clear" | null;
+  ownerLang?: TargetLanguage;
   demoVideoUrl?: string;
   onClose: () => void;
   onSandboxMutated: () => void;
+  onBillsCleared?: () => void;
   onNavigateTab?: (tab: "create" | "khata" | "bot") => void;
   onNotifyToast?: (message: string) => void;
 }
 
 export default function WorkspaceSheets({
   activeSheet,
+  ownerLang = "en",
   demoVideoUrl,
   onClose,
   onSandboxMutated,
+  onBillsCleared,
   onNavigateTab,
   onNotifyToast,
 }: WorkspaceSheetsProps) {
+  const t = getUiStrings(ownerLang);
   const [simBusy, setSimBusy] = useState<string | null>(null);
+  const [clearBusy, setClearBusy] = useState(false);
   const [keyterms, setKeyterms] = useState<string[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
@@ -165,6 +173,26 @@ export default function WorkspaceSheets({
     }
   };
 
+  const handleClearAllBills = async () => {
+    setClearBusy(true);
+    try {
+      const res = await fetch("/api/bills", { method: "DELETE" });
+      if (!res.ok) {
+        onNotifyToast?.("Could not clear SQLite ledger.");
+        return;
+      }
+      clearStoredBillsAndBotCache();
+      onBillsCleared?.();
+      onSandboxMutated();
+      onClose();
+      onNotifyToast?.("🗑️ Cleared all bills & WhatsApp chat feed.");
+    } catch {
+      onNotifyToast?.("Network error while clearing bills.");
+    } finally {
+      setClearBusy(false);
+    }
+  };
+
   return (
     <>
       {/* 1. AB0 Sandbox Simulator Sheet */}
@@ -266,6 +294,33 @@ export default function WorkspaceSheets({
             ))}
           </div>
         )}
+      </BottomSheet>
+
+      {/* 4. Clear All Bills Confirmation Sheet */}
+      <BottomSheet
+        isOpen={activeSheet === "clear"}
+        onClose={onClose}
+        title={`🗑️ ${t.clearBillsTitle}`}
+        subtitle={t.clearBillsSubtitle}
+      >
+        <div className="space-y-3">
+          <button
+            type="button"
+            disabled={clearBusy}
+            onClick={() => void handleClearAllBills()}
+            className="w-full min-h-12 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow transition disabled:opacity-50"
+          >
+            {clearBusy ? t.processingBtn : t.clearBillsConfirmBtn}
+          </button>
+          <button
+            type="button"
+            disabled={clearBusy}
+            onClick={onClose}
+            className="w-full min-h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs"
+          >
+            {t.cancel}
+          </button>
+        </div>
       </BottomSheet>
     </>
   );
