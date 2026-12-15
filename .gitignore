@@ -8,6 +8,10 @@
 /out/
 /build
 
+# Test coverage & local SQLite artifacts
+/coverage
+*.db*
+
 # Environment files (keep .env.example)
 .env
 .env.*

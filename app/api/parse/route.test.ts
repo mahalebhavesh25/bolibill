@@ -1,19 +1,11 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { useIsolatedTestDb } from "@/test/helpers/testDb";
 import { POST } from "./route";
 import { parseVoiceBill } from "@/lib/voiceParser";
 
 describe("POST /api/parse", () => {
-  const originalKey = process.env.GEMINI_API_KEY;
-
-  afterEach(() => {
-    if (originalKey === undefined) {
-      delete process.env.GEMINI_API_KEY;
-    } else {
-      process.env.GEMINI_API_KEY = originalKey;
-    }
-    vi.restoreAllMocks();
-  });
+  useIsolatedTestDb({ prefix: "bolibill-parse-api-" });
 
   it("runs deterministic local fallback cleanly with HTTP 200 when GEMINI_API_KEY is unset", async () => {
     delete process.env.GEMINI_API_KEY;

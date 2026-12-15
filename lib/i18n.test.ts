@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { useIsolatedTestDb } from "@/test/helpers/testDb";
 import { getUiStrings, OWNER_LANGUAGE_OPTIONS, UI_TRANSLATIONS } from "./i18n";
 import { buildMorningBriefing } from "./ledgerService";
 import { buildReadbackText, parseVoiceBill } from "./voiceParser";
 import type { TargetLanguage } from "./types";
 
 describe("5-Language UI Dictionary (lib/i18n.ts)", () => {
+  useIsolatedTestDb({ prefix: "bolibill-i18n-" });
   const langs: TargetLanguage[] = ["en", "hi", "mr", "kn", "ta"];
 
   it("provides every UI string key non-empty across all 5 languages", () => {
