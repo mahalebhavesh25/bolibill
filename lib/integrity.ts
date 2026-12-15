@@ -2,6 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from "crypto";
 import type { BillItem } from "./types";
 
 export {
+  HIGH_VALUE_THRESHOLD,
+  HIGH_VALUE_THRESHOLD_PAISE,
   toPaise,
   fromPaise,
   formatINR,
@@ -12,6 +14,8 @@ export {
 } from "./paise";
 
 export const CURRENT_HASH_VERSION = 1;
+
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
 
 export interface BillHashPayload {
   billId: string;
@@ -112,6 +116,7 @@ export function verifyBillIntegrity(
   const expected = computed.fullHash;
   const actual = String(bill.sha256Hash || "").trim().toLowerCase();
   const valid =
+    SHA256_HEX_REGEX.test(actual) &&
     actual.length === expected.length &&
     timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(actual, "utf8"));
 
@@ -125,7 +130,7 @@ export function verifyBillIntegrity(
 
 /**
  * Constant-time HMAC-SHA256 verification helper for Meta WhatsApp and UPI payment webhooks.
- * Supports headers formatted either as raw hex or prefixed with "sha256=".
+ * Supports headers formatted either as raw 64-char hex or prefixed with "sha256=".
  */
 export function verifyHmacSha256(
   rawBody: string,
@@ -134,7 +139,7 @@ export function verifyHmacSha256(
 ): boolean {
   if (!signatureHeader || !secret) return false;
   const cleanSig = signatureHeader.replace(/^sha256=/i, "").trim().toLowerCase();
-  if (!cleanSig) return false;
+  if (!SHA256_HEX_REGEX.test(cleanSig)) return false;
 
   const expectedHex = createHmac("sha256", secret)
     .update(rawBody, "utf8")
@@ -145,4 +150,19 @@ export function verifyHmacSha256(
   const b = Buffer.from(cleanSig, "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+/**
+ * Constant-time equality helper for webhook verify tokens and shared secrets.
+ * Hashes both inputs to fixed-length SHA-256 digests before timingSafeEqual so
+ * mismatched lengths never leak secret length via early return.
+ */
+export function verifyConstantTimeSecret(
+  provided: string | null | undefined,
+  expected: string | null | undefined
+): boolean {
+  if (!provided || !expected) return false;
+  const providedDigest = createHash("sha256").update(provided, "utf8").digest();
+  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }

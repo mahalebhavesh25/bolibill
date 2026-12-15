@@ -1,7 +1,14 @@
+import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { DatabaseSync } from "node:sqlite";
+
+export const DEFAULT_BUSINESS_ID = "default";
+export const DEFAULT_SHOP_NAME = "Mahale Merchants";
+export const DEFAULT_UPI_VPA = "mahalemerchants@upi";
+
+const SQL_IDENTIFIER_REGEX = /^[a-z_][a-z0-9_]*$/i;
 
 const globalForDb = globalThis as unknown as {
   __bolibillDb?: DatabaseSync;
@@ -11,7 +18,11 @@ const globalForDb = globalThis as unknown as {
 function canUseDirectory(dirPath: string): boolean {
   try {
     fs.mkdirSync(dirPath, { recursive: true });
-    const probe = path.join(dirPath, `.write-probe-${process.pid}`);
+    const suffix = crypto.randomBytes(4).toString("hex");
+    const probe = path.join(
+      dirPath,
+      `.write-probe-${process.pid}-${Date.now()}-${suffix}`
+    );
     fs.writeFileSync(probe, "ok");
     fs.unlinkSync(probe);
     return true;
@@ -155,7 +166,12 @@ CREATE TABLE IF NOT EXISTS nudges (
 
 CREATE INDEX IF NOT EXISTS idx_bills_customer ON bills(customer_id);
 CREATE INDEX IF NOT EXISTS idx_bills_status ON bills(status);
+CREATE INDEX IF NOT EXISTS idx_bills_created_at ON bills(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payments_bill ON payments(bill_id);
+CREATE INDEX IF NOT EXISTS idx_customers_name_lower ON customers(LOWER(name));
+CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_created ON whatsapp_messages(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_bill ON whatsapp_messages(bill_id);
+CREATE INDEX IF NOT EXISTS idx_pilot_events_created ON pilot_events(created_at DESC);
 `;
 
 const SEED_RATE_MEMORY_ITEMS: ReadonlyArray<{
@@ -228,11 +244,17 @@ function ensureColumns(
   table: string,
   columnDefs: Array<[string, string]>
 ): void {
+  if (!SQL_IDENTIFIER_REGEX.test(table)) {
+    throw new Error(`Invalid SQL table identifier: ${table}`);
+  }
   const cols = db
     .prepare(`PRAGMA table_info(${table})`)
-    .all() as Array<{ name?: string }>;
+    .all<{ name?: string }>();
   const existing = new Set(cols.map((c) => String(c.name || "")));
   for (const [colName, colType] of columnDefs) {
+    if (!SQL_IDENTIFIER_REGEX.test(colName)) {
+      throw new Error(`Invalid SQL column identifier: ${colName}`);
+    }
     if (!existing.has(colName)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${colName} ${colType};`);
     }
@@ -244,14 +266,14 @@ function seedDefaultBusinessProfile(db: DatabaseSync): void {
   db.prepare(
     `INSERT OR IGNORE INTO business_profile
       (id, shop_name, upi_vpa, phone, default_lang, gstin, updated_at)
-     VALUES ('default', 'Mahale Merchants', 'mahalemerchants@upi', NULL, 'en', NULL, ?)`
-  ).run(now);
+     VALUES (?, ?, ?, NULL, 'en', NULL, ?)`
+  ).run(DEFAULT_BUSINESS_ID, DEFAULT_SHOP_NAME, DEFAULT_UPI_VPA, now);
 }
 
 function seedInitialRateMemory(db: DatabaseSync): void {
-  const row = db.prepare("SELECT COUNT(*) AS cnt FROM rate_memory").get() as
-    | { cnt?: number }
-    | undefined;
+  const row = db
+    .prepare("SELECT COUNT(*) AS cnt FROM rate_memory")
+    .get<{ cnt?: number }>();
   if ((row?.cnt ?? 0) > 0) return;
 
   const now = new Date().toISOString();
@@ -317,12 +339,27 @@ export function initializeDatabase(db: DatabaseSync, dbPath: string): void {
     ["next_retry_at", "TEXT"],
   ]);
 
-  // Unique gateway UTR / reference index (non-null only) and normalized phone lookup index
+  // Unique gateway UTR / reference index (non-null only) and lookup indexes
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference ON payments(reference) WHERE reference IS NOT NULL;"
   );
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_customers_phone_norm ON customers(phone_normalized);"
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_customers_name_lower ON customers(LOWER(name));"
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_bills_created_at ON bills(created_at DESC);"
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_created ON whatsapp_messages(created_at DESC);"
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_bill ON whatsapp_messages(bill_id);"
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_pilot_events_created ON pilot_events(created_at DESC);"
   );
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_nudges_bill_tone ON nudges(bill_id, tone, created_at);"

@@ -1,23 +1,27 @@
 import crypto from "crypto";
-import { getAppUrl, getConfiguredApiKey } from "./env";
+import { transcribeSarvamAudio } from "./ai/sarvamClient";
+import {
+  deliverWhatsAppOutboxText,
+  downloadWhatsAppMedia,
+  getWhatsAppCloudCredentials,
+} from "./ai/whatsappCloud";
 import { getDb } from "./db";
+import { getAppUrl, getConfiguredApiKey } from "./env";
 import { formatINRFromPaise, fromPaise, toPaise } from "./integrity";
 import {
   approveBillWithSeal,
-  computeNextRetryIso,
   createBillInLedger,
   getBillRowById,
+  LedgerNotFoundError,
   listBillsFromLedger,
   logPilotEvent,
   logWhatsAppMessage,
-  MAX_OUTBOX_RETRIES,
   recordPaymentForBill,
-  updateWhatsAppDeliveryStatus,
   withImmediateTransaction,
   type LedgerBillRow,
 } from "./ledgerService";
-import { buildReadbackText, parseVoiceBill } from "./voiceParser";
 import type { TargetLanguage, WhatsAppMessageRecord } from "./types";
+import { buildReadbackText, parseVoiceBill } from "./voiceParser";
 
 export interface InboundWhatsAppInput {
   wamid?: string | null;
@@ -44,6 +48,24 @@ export interface InboundWhatsAppResult {
   forwardedOrderDetected: boolean;
 }
 
+export interface UpiPaymentWebhookInput {
+  billId?: string;
+  amountPaise?: number;
+  amountRupees?: number;
+  reference?: string;
+  mode?: string;
+  simulated?: boolean;
+}
+
+export interface UpiPaymentWebhookResult {
+  mode: "cloud" | "local-zero-key";
+  bill: LedgerBillRow;
+  paymentId: string;
+  duplicate: boolean;
+  receiptMessage: Record<string, unknown>;
+  receiptRecord: WhatsAppMessageRecord | null;
+}
+
 async function transcribeWhatsAppAudioIfConfigured(
   mediaId: string
 ): Promise<string | null> {
@@ -51,42 +73,16 @@ async function transcribeWhatsAppAudioIfConfigured(
   const sarvamKey = getConfiguredApiKey("SARVAM_API_KEY");
   if (!waToken || !sarvamKey || !mediaId) return null;
 
-  try {
-    const metaRes = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`,
-      {
-        headers: { Authorization: `Bearer ${waToken}` },
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-    if (!metaRes.ok) return null;
-    const metaJson = (await metaRes.json()) as { url?: string };
-    if (!metaJson.url) return null;
+  const media = await downloadWhatsAppMedia(mediaId, waToken);
+  if (!media) return null;
 
-    const audioRes = await fetch(metaJson.url, {
-      headers: { Authorization: `Bearer ${waToken}` },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!audioRes.ok) return null;
-    const bytes = await audioRes.arrayBuffer();
-
-    const form = new FormData();
-    form.append("file", new File([bytes], "wa-voice.ogg", { type: "audio/ogg" }));
-    form.append("model", "saaras:v4");
-    form.append("mode", "codemix");
-
-    const sttRes = await fetch("https://api.sarvam.ai/speech-to-text", {
-      method: "POST",
-      headers: { "api-subscription-key": sarvamKey },
-      body: form,
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!sttRes.ok) return null;
-    const sttJson = (await sttRes.json()) as { transcript?: string };
-    return sttJson.transcript?.trim() || null;
-  } catch {
-    return null;
-  }
+  const stt = await transcribeSarvamAudio(
+    sarvamKey,
+    media.bytes,
+    media.contentType || "audio/ogg",
+    "unknown"
+  );
+  return stt.transcript;
 }
 
 function detectForwardedCustomerOrder(
@@ -97,6 +93,19 @@ function detectForwardedCustomerOrder(
   return /\b(forwarded|order\s+bhejo|please\s+send\s+quote|rate\s+batao|chahiye|send\s+estimate|quotation\s+for)\b/i.test(
     text
   );
+}
+
+function resolvePersistedAdvancePct(parent: LedgerBillRow): number {
+  if (
+    typeof parent.advancePct === "number" &&
+    Number.isFinite(parent.advancePct) &&
+    parent.advancePct >= 0
+  ) {
+    return Math.min(100, Math.round(parent.advancePct));
+  }
+  return parent.grandTotalPaise > 0
+    ? Math.round((parent.advancePaise * 100) / parent.grandTotalPaise)
+    : 0;
 }
 
 /**
@@ -180,7 +189,11 @@ export async function processInboundWhatsAppPayload(
 
     if (replyId === "ADD_SCOPE_V2" && input.billId) {
       const parent = getBillRowById(input.billId);
-      const extraText = (input.transcript || input.text || "bathroom waterproofing 3800").trim();
+      const extraText = (
+        input.transcript ||
+        input.text ||
+        "bathroom waterproofing 3800"
+      ).trim();
       if (parent) {
         const parsedScope = parseVoiceBill(extraText);
         const revised = createBillInLedger({
@@ -189,11 +202,11 @@ export async function processInboundWhatsAppPayload(
           preferredLang: parent.customerLang,
           docType: parent.docType,
           items: [...parent.items, ...parsedScope.bill.items],
-          gstEnabled: parent.gstPaise > 0,
-          advancePct:
-            parent.grandTotalPaise > 0
-              ? Math.round((parent.advancePaise * 100) / parent.grandTotalPaise)
-              : 0,
+          gstEnabled:
+            typeof parent.gstEnabled === "boolean"
+              ? parent.gstEnabled
+              : parent.gstPaise > 0,
+          advancePct: resolvePersistedAdvancePct(parent),
           parentBillId: parent.id,
           version: parent.version + 1,
         });
@@ -282,9 +295,8 @@ export async function processInboundWhatsAppPayload(
     simulated: Boolean(input.simulated),
   };
 
-  const waToken = getConfiguredApiKey("WHATSAPP_TOKEN");
-  const phoneNumberId = getConfiguredApiKey("WHATSAPP_PHONE_NUMBER_ID");
-  const canDeliverCloud = Boolean(waToken && phoneNumberId && !input.simulated);
+  const waCreds = !input.simulated ? getWhatsAppCloudCredentials() : null;
+  const canDeliverCloud = Boolean(waCreds);
 
   const outboundLog = logWhatsAppMessage({
     direction: "outbound",
@@ -295,44 +307,14 @@ export async function processInboundWhatsAppPayload(
     payload: outbound,
   });
 
-  if (canDeliverCloud && input.fromPhone) {
-    updateWhatsAppDeliveryStatus(outboundLog.record.id, "sending", 0, null);
-    try {
-      const sendRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId || "")}/messages`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${waToken}`,
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to: input.fromPhone,
-            type: "text",
-            text: { body: outbound.text },
-          }),
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (sendRes.ok) {
-        updateWhatsAppDeliveryStatus(outboundLog.record.id, "sent", 0, null);
-      } else {
-        updateWhatsAppDeliveryStatus(
-          outboundLog.record.id,
-          "failed",
-          1,
-          computeNextRetryIso(1)
-        );
-      }
-    } catch {
-      updateWhatsAppDeliveryStatus(
-        outboundLog.record.id,
-        "failed",
-        1,
-        computeNextRetryIso(1)
-      );
-    }
+  if (waCreds && input.fromPhone) {
+    await deliverWhatsAppOutboxText({
+      messageId: outboundLog.record.id,
+      to: input.fromPhone,
+      body: outbound.text,
+      token: waCreds.token,
+      phoneNumberId: waCreds.phoneNumberId,
+    });
   }
 
   return {
@@ -347,32 +329,18 @@ export async function processInboundWhatsAppPayload(
   };
 }
 
-export interface UpiPaymentWebhookInput {
-  billId?: string;
-  amountPaise?: number;
-  amountRupees?: number;
-  reference?: string;
-  mode?: string;
-  simulated?: boolean;
-}
-
 /**
  * Unified UPI webhook reconciler shared by `/api/payments/webhook` and `/api/sandbox/simulate`.
  */
 export async function processUpiPaymentWebhook(
   input: UpiPaymentWebhookInput
-): Promise<{
-  mode: "cloud" | "local-zero-key";
-  bill: LedgerBillRow;
-  paymentId: string;
-  duplicate: boolean;
-  receiptMessage: Record<string, unknown>;
-  receiptRecord: WhatsAppMessageRecord | null;
-}> {
+): Promise<UpiPaymentWebhookResult> {
   let targetBill = input.billId ? getBillRowById(input.billId) : null;
 
   if (!targetBill && input.billId) {
-    throw new Error(`Bill ${input.billId} not found.`);
+    throw new LedgerNotFoundError(`Bill ${input.billId} not found.`, {
+      billId: input.billId,
+    });
   }
 
   // If sandbox simulate calls upi_payment_received without a billId, auto-pick
@@ -405,10 +373,11 @@ export async function processUpiPaymentWebhook(
     input.reference?.trim() ||
     `UPI-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
 
+  const resolvedTargetId = targetBill.id;
   const db = getDb();
   const txOutcome = withImmediateTransaction(db, () => {
     const recorded = recordPaymentForBill(
-      targetBill!.id,
+      resolvedTargetId,
       {
         amountPaise,
         mode: input.mode || "UPI",
@@ -419,7 +388,9 @@ export async function processUpiPaymentWebhook(
     );
 
     if (!recorded) {
-      throw new Error(`Bill ${targetBill!.id} not found.`);
+      throw new LedgerNotFoundError(`Bill ${resolvedTargetId} not found.`, {
+        billId: resolvedTargetId,
+      });
     }
 
     const receiptMessage = {
@@ -434,9 +405,8 @@ export async function processUpiPaymentWebhook(
       simulated: Boolean(input.simulated),
     };
 
-    const waToken = getConfiguredApiKey("WHATSAPP_TOKEN");
-    const phoneNumberId = getConfiguredApiKey("WHATSAPP_PHONE_NUMBER_ID");
-    const canDeliverCloud = Boolean(waToken && phoneNumberId && !input.simulated);
+    const waCreds = !input.simulated ? getWhatsAppCloudCredentials() : null;
+    const canDeliverCloud = Boolean(waCreds);
 
     const outbox = !recorded.duplicate
       ? logWhatsAppMessage(
@@ -452,55 +422,20 @@ export async function processUpiPaymentWebhook(
         )
       : null;
 
-    return { recorded, receiptMessage, outbox, canDeliverCloud, waToken, phoneNumberId };
+    return { recorded, receiptMessage, outbox, waCreds };
   });
 
-  const { recorded, receiptMessage, outbox, canDeliverCloud, waToken, phoneNumberId } =
-    txOutcome;
+  const { recorded, receiptMessage, outbox, waCreds } = txOutcome;
 
-  if (outbox && canDeliverCloud && recorded.bill.customerPhone && waToken && phoneNumberId) {
-    const msgId = outbox.record.id;
-    updateWhatsAppDeliveryStatus(msgId, "sending", 0, null, db);
-    try {
-      const sendRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId || "")}/messages`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${waToken}`,
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to: recorded.bill.customerPhone,
-            type: "text",
-            text: { body: receiptMessage.text },
-          }),
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (sendRes.ok) {
-        updateWhatsAppDeliveryStatus(msgId, "sent", 0, null, db);
-      } else {
-        const nextRetry = Math.min(MAX_OUTBOX_RETRIES, 1);
-        updateWhatsAppDeliveryStatus(
-          msgId,
-          "failed",
-          nextRetry,
-          computeNextRetryIso(nextRetry),
-          db
-        );
-      }
-    } catch {
-      const nextRetry = Math.min(MAX_OUTBOX_RETRIES, 1);
-      updateWhatsAppDeliveryStatus(
-        msgId,
-        "failed",
-        nextRetry,
-        computeNextRetryIso(nextRetry),
-        db
-      );
-    }
+  if (outbox && waCreds && recorded.bill.customerPhone) {
+    await deliverWhatsAppOutboxText({
+      messageId: outbox.record.id,
+      to: recorded.bill.customerPhone,
+      body: receiptMessage.text,
+      token: waCreds.token,
+      phoneNumberId: waCreds.phoneNumberId,
+      db,
+    });
   }
 
   return {

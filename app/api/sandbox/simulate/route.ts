@@ -1,9 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { apiOk, handleRouteError } from "@/lib/http/response";
+import { hydrateBillSnapshotIfNeeded } from "@/lib/http/security";
 import {
-  ensureBillSnapshotInLedger,
-  LedgerConflictError,
-} from "@/lib/ledgerService";
-import type { Bill } from "@/lib/types";
+  asOptionalBillSnapshot,
+  asOptionalFiniteNumber,
+  asOptionalString,
+  HttpValidationError,
+  parseJsonBody,
+} from "@/lib/http/validation";
+import { getBillRowById, LedgerNotFoundError } from "@/lib/ledgerService";
 import {
   processInboundWhatsAppPayload,
   processUpiPaymentWebhook,
@@ -11,78 +16,66 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const DEFAULT_SANDBOX_TRANSCRIPT =
+  "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance";
+
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
-      action?: "whatsapp_voice_note" | "upi_payment_received";
-      billId?: string;
-      transcript?: string;
-      amountPaise?: number;
-      phone?: string;
-      billSnapshot?: Bill;
-    };
+    const body = await parseJsonBody(req);
+    const action = asOptionalString(body.action, "action", 40);
+    const billId = asOptionalString(body.billId, "billId", 80);
+    const transcript = asOptionalString(body.transcript, "transcript", 4000);
+    const phone = asOptionalString(body.phone, "phone", 30);
+    const amountPaise = asOptionalFiniteNumber(body.amountPaise, "amountPaise", {
+      min: 1,
+      max: 1_000_000_000_000,
+      integer: true,
+    });
+    const billSnapshot = asOptionalBillSnapshot(body.billSnapshot);
 
-    if (body.action === "whatsapp_voice_note") {
+    if (action === "whatsapp_voice_note") {
       const result = await processInboundWhatsAppPayload({
-        fromPhone: body.phone || "919876543210",
+        fromPhone: phone || "919876543210",
         messageType: "audio",
-        transcript:
-          body.transcript ||
-          "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance",
-        billId: body.billId,
+        transcript: transcript || DEFAULT_SANDBOX_TRANSCRIPT,
+        billId: billId || undefined,
         simulated: true,
       });
 
-      return NextResponse.json(
-        {
-          ...result,
-          ok: true,
-          simulated: true,
-          action: body.action,
-          mode: "local-zero-key",
-        },
-        { status: 200 }
-      );
+      return apiOk({
+        ...result,
+        simulated: true,
+        action,
+        mode: "local-zero-key",
+      });
     }
 
-    if (body.action === "upi_payment_received") {
-      if (body.billSnapshot && body.billId && body.billSnapshot.id === body.billId) {
-        ensureBillSnapshotInLedger(body.billSnapshot);
+    if (action === "upi_payment_received") {
+      if (billId) {
+        hydrateBillSnapshotIfNeeded(billId, billSnapshot);
+        if (!getBillRowById(billId)) {
+          throw new LedgerNotFoundError(`Bill ${billId} not found.`);
+        }
       }
+
       const result = await processUpiPaymentWebhook({
-        billId: body.billId,
-        amountPaise: body.amountPaise,
+        billId: billId || undefined,
+        amountPaise,
         simulated: true,
       });
 
-      return NextResponse.json(
-        {
-          ...result,
-          ok: true,
-          simulated: true,
-          action: body.action,
-          mode: "local-zero-key",
-        },
-        { status: 200 }
-      );
+      return apiOk({
+        ...result,
+        simulated: true,
+        action,
+        mode: "local-zero-key",
+      });
     }
 
-    return NextResponse.json(
-      {
-        error:
-          'Unsupported action. Expected "whatsapp_voice_note" or "upi_payment_received".',
-      },
-      { status: 400 }
+    throw new HttpValidationError(
+      'Unsupported action. Expected "whatsapp_voice_note" or "upi_payment_received".'
     );
   } catch (err) {
-    if (err instanceof LedgerConflictError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code, ...(err.meta || {}) },
-        { status: 409 }
-      );
-    }
-    const message = err instanceof Error ? err.message : "Sandbox simulation error.";
-    const status = message.includes("not found") ? 404 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return handleRouteError(err, "Sandbox simulation error.");
   }
 }

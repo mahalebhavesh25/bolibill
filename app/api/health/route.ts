@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { getConfiguredApiKey, getDemoVideoUrl } from "@/lib/env";
+import { apiOk } from "@/lib/http/response";
 
 export const dynamic = "force-dynamic";
 
@@ -36,19 +36,15 @@ export async function GET() {
     dbStatus = "unavailable";
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
-      status: "ok",
-      mode: hasSarvamKey || hasGeminiKey ? "cloud" : "local-zero-key",
-      db: dbStatus,
-      features: ["F0-F5", "AB0-AB5"],
-      engine,
-      voiceEngine,
-      parseEngine,
-      label,
-      demoVideoUrl: getDemoVideoUrl(),
-    },
-    { status: 200 }
-  );
+  return apiOk({
+    status: "ok",
+    mode: hasSarvamKey || hasGeminiKey ? "cloud" : "local-zero-key",
+    db: dbStatus,
+    features: ["F0-F5", "AB0-AB5"],
+    engine,
+    voiceEngine,
+    parseEngine,
+    label,
+    demoVideoUrl: getDemoVideoUrl(),
+  });
 }

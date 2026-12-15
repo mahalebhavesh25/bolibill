@@ -1,12 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { apiOk, handleRouteError } from "@/lib/http/response";
+import { hydrateBillSnapshotIfNeeded } from "@/lib/http/security";
+import {
+  asOptionalBillSnapshot,
+  asOptionalBoolean,
+  asOptionalFiniteNumber,
+  asOptionalString,
+  HttpValidationError,
+  parseJsonBody,
+} from "@/lib/http/validation";
 import { toPaise } from "@/lib/integrity";
 import {
-  ensureBillSnapshotInLedger,
   getBillRowById,
-  LedgerConflictError,
+  LedgerNotFoundError,
   recordPaymentForBill,
 } from "@/lib/ledgerService";
-import type { Bill } from "@/lib/types";
 import { detectLedgerIntent } from "@/lib/voiceParser";
 
 export const dynamic = "force-dynamic";
@@ -18,83 +26,74 @@ export async function POST(
   const { id } = await context.params;
 
   try {
-    const body = (await req.json()) as {
-      amountPaise?: number;
-      amountRupees?: number;
-      transcript?: string;
-      mode?: string;
-      reference?: string;
-      simulated?: boolean;
-      billSnapshot?: Bill;
-    };
+    const body = await parseJsonBody(req);
+    const billSnapshot = asOptionalBillSnapshot(body.billSnapshot);
+    const rawAmountPaise = asOptionalFiniteNumber(
+      body.amountPaise,
+      "amountPaise",
+      { min: 0, max: 1_000_000_000_000, integer: true }
+    );
+    const rawAmountRupees = asOptionalFiniteNumber(
+      body.amountRupees,
+      "amountRupees",
+      { min: 0, max: 10_000_000_000 }
+    );
+    const transcript = asOptionalString(body.transcript, "transcript", 500);
+    const rawMode = asOptionalString(body.mode, "mode", 40);
+    const reference = asOptionalString(body.reference, "reference", 120);
+    const simulated = asOptionalBoolean(body.simulated, "simulated");
 
-    if (body.billSnapshot && body.billSnapshot.id === id) {
-      ensureBillSnapshotInLedger(body.billSnapshot);
-    }
+    hydrateBillSnapshotIfNeeded(id, billSnapshot);
 
     const existing = getBillRowById(id);
     if (!existing) {
-      return NextResponse.json({ error: "Bill not found." }, { status: 404 });
+      throw new LedgerNotFoundError("Bill not found.");
     }
 
     let amountPaise =
-      typeof body.amountPaise === "number" && Number.isFinite(body.amountPaise)
-        ? Math.round(body.amountPaise)
-        : typeof body.amountRupees === "number" && Number.isFinite(body.amountRupees)
-          ? toPaise(body.amountRupees)
+      rawAmountPaise !== undefined
+        ? rawAmountPaise
+        : rawAmountRupees !== undefined
+          ? toPaise(rawAmountRupees)
           : 0;
-    let mode = body.mode || "UPI";
+    let mode = rawMode || "UPI";
 
-    if (amountPaise <= 0 && body.transcript?.trim()) {
-      const intent = detectLedgerIntent(body.transcript);
+    if (amountPaise <= 0 && transcript) {
+      const intent = detectLedgerIntent(transcript);
       if (intent.type === "record_payment") {
         amountPaise = intent.amountPaise;
-        mode = body.mode || intent.mode;
+        mode = rawMode || intent.mode;
       }
     }
 
     if (amountPaise <= 0) {
-      return NextResponse.json(
-        { error: "Positive payment amount (amountPaise or amountRupees) is required." },
-        { status: 400 }
+      throw new HttpValidationError(
+        "Positive payment amount (amountPaise or amountRupees) is required."
       );
     }
 
     const result = recordPaymentForBill(id, {
       amountPaise,
       mode,
-      reference: body.reference || null,
-      simulated: Boolean(body.simulated),
+      reference: reference || null,
+      simulated: Boolean(simulated),
     });
 
     if (!result) {
-      return NextResponse.json({ error: "Bill not found." }, { status: 404 });
+      throw new LedgerNotFoundError("Bill not found.");
     }
 
-    return NextResponse.json(
-      {
-        ok: true,
-        mode: "local-zero-key",
-        idempotent: result.idempotent,
-        duplicate: result.duplicate,
-        bill: result.bill,
-        payment: result.payment,
-        status: result.bill.status,
-        paidPaise: result.bill.paidPaise,
-        balanceDuePaise: result.bill.balanceDuePaise,
-      },
-      { status: 200 }
-    );
+    return apiOk({
+      mode: "local-zero-key",
+      idempotent: result.idempotent,
+      duplicate: result.duplicate,
+      bill: result.bill,
+      payment: result.payment,
+      status: result.bill.status,
+      paidPaise: result.bill.paidPaise,
+      balanceDuePaise: result.bill.balanceDuePaise,
+    });
   } catch (err) {
-    if (err instanceof LedgerConflictError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code, ...(err.meta || {}) },
-        { status: 409 }
-      );
-    }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to record payment." },
-      { status: 400 }
-    );
+    return handleRouteError(err, "Failed to record payment.");
   }
 }

@@ -1,11 +1,16 @@
-import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { apiError, apiOk, handleRouteError } from "@/lib/http/response";
 import {
-  approveBillWithSeal,
-  ensureBillSnapshotInLedger,
-  LedgerConflictError,
-} from "@/lib/ledgerService";
-import type { Bill } from "@/lib/types";
+  getClientIp,
+  hashClientIp,
+  hydrateBillSnapshotIfNeeded,
+} from "@/lib/http/security";
+import {
+  asOptionalBillSnapshot,
+  asOptionalString,
+  parseJsonBody,
+} from "@/lib/http/validation";
+import { approveBillWithSeal, LedgerNotFoundError } from "@/lib/ledgerService";
 
 export const dynamic = "force-dynamic";
 
@@ -14,70 +19,40 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  let body: {
-    approvedBy?: string;
-    phone?: string;
-    ipHash?: string;
-    billSnapshot?: Bill;
-  } = {};
+
   try {
-    const raw = await req.text();
-    if (raw.trim()) {
-      body = JSON.parse(raw) as typeof body;
+    const body = await parseJsonBody(req, { allowEmpty: true });
+    const approvedBy = asOptionalString(body.approvedBy, "approvedBy", 120);
+    const phone = asOptionalString(body.phone, "phone", 30);
+    const ipHash = asOptionalString(body.ipHash, "ipHash", 32);
+    const billSnapshot = asOptionalBillSnapshot(body.billSnapshot);
+
+    const ipDigest = ipHash || hashClientIp(getClientIp(req));
+    const approverLabel = [approvedBy, phone, `ip:${ipDigest}`]
+      .filter(Boolean)
+      .join(" | ");
+
+    hydrateBillSnapshotIfNeeded(id, billSnapshot);
+    const result = approveBillWithSeal(id, approverLabel);
+
+    if (!result) {
+      throw new LedgerNotFoundError("Bill not found.");
     }
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
-  }
 
-  const forwardedIp =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const ipDigest =
-    body.ipHash ||
-    crypto.createHash("sha256").update(forwardedIp).digest("hex").slice(0, 8);
-
-  const approverLabel = [
-    body.approvedBy?.trim(),
-    body.phone?.trim(),
-    `ip:${ipDigest}`,
-  ]
-    .filter(Boolean)
-    .join(" | ");
-
-  let result;
-  try {
-    if (body.billSnapshot && body.billSnapshot.id === id) {
-      ensureBillSnapshotInLedger(body.billSnapshot);
-    }
-    result = approveBillWithSeal(id, approverLabel);
-  } catch (err) {
-    if (err instanceof LedgerConflictError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code, ...(err.meta || {}) },
-        { status: 409 }
+    if (!result.integrityValid) {
+      return apiError(
+        409,
+        "Bill SHA-256 integrity mismatch; approval rejected.",
+        "INTEGRITY_FAILED",
+        {
+          status: "INTEGRITY_FAILED",
+          integrityValid: false,
+          bill: result.bill,
+        }
       );
     }
-    throw err;
-  }
 
-  if (!result) {
-    return NextResponse.json({ error: "Bill not found." }, { status: 404 });
-  }
-
-  if (!result.integrityValid) {
-    return NextResponse.json(
-      {
-        error: "Bill SHA-256 integrity mismatch; approval rejected.",
-        status: "INTEGRITY_FAILED",
-        integrityValid: false,
-        bill: result.bill,
-      },
-      { status: 409 }
-    );
-  }
-
-  return NextResponse.json(
-    {
-      ok: true,
+    return apiOk({
       mode: "local-zero-key",
       integrityValid: true,
       shortSeal: result.bill.shortSeal,
@@ -86,7 +61,8 @@ export async function POST(
       approvedBy: result.bill.approvedBy,
       bill: result.bill,
       revisionDiff: result.revisionDiff,
-    },
-    { status: 200 }
-  );
+    });
+  } catch (err) {
+    return handleRouteError(err, "Failed to approve bill.");
+  }
 }

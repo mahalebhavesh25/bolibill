@@ -1,6 +1,8 @@
+import crypto from "crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { getDb } from "./db";
 import { fromPaise, toPaise } from "./integrity";
+import { withImmediateTransaction } from "./ledger/tx";
 import type { BillItem, RateMemoryRecord } from "./types";
 
 export function normalizeRateKey(name: string): string {
@@ -119,7 +121,8 @@ export function fuzzyMatchRateMemory(
 }
 
 /**
- * Upserts a spoken rate into rate_memory, returning previous rate (in rupees) if changed.
+ * Atomically upserts a spoken rate into rate_memory using ON CONFLICT inside an
+ * IMMEDIATE transaction, returning previous rate (in rupees) if changed.
  */
 export function upsertRateMemory(
   displayName: string,
@@ -130,52 +133,49 @@ export function upsertRateMemory(
   const normalizedName = normalizeRateKey(displayName) || "misc item";
   const newRatePaise = toPaise(rateRupees);
   const cleanUnit = (unit || "unit").trim() || "unit";
+  const cleanDisplayName = displayName.trim() || normalizedName;
   const now = new Date().toISOString();
 
-  const existingRow = db
-    .prepare("SELECT * FROM rate_memory WHERE normalized_name = ? LIMIT 1")
-    .get(normalizedName);
-
-  if (existingRow) {
-    const existing = rowToRateMemory(existingRow);
-    const changed = existing.ratePaise > 0 && existing.ratePaise !== newRatePaise;
-    const prevRatePaise = changed ? existing.ratePaise : existing.prevRatePaise;
-
-    db.prepare(
-      `UPDATE rate_memory
-       SET display_name = ?, unit = ?, rate_paise = ?, prev_rate_paise = ?, usage_count = usage_count + 1, updated_at = ?
-       WHERE normalized_name = ?`
-    ).run(
-      displayName.trim() || existing.displayName,
-      cleanUnit,
-      newRatePaise,
-      prevRatePaise,
-      now,
-      normalizedName
+  return withImmediateTransaction(db, () => {
+    const existingRow = db
+      .prepare("SELECT * FROM rate_memory WHERE normalized_name = ? LIMIT 1")
+      .get(normalizedName);
+    const existing = existingRow ? rowToRateMemory(existingRow) : null;
+    const changed = Boolean(
+      existing && existing.ratePaise > 0 && existing.ratePaise !== newRatePaise
     );
 
-    const updated = db
+    const id = `rm_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
+    db.prepare(
+      `INSERT INTO rate_memory
+        (id, normalized_name, display_name, unit, rate_paise, prev_rate_paise, usage_count, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, 1, ?)
+       ON CONFLICT(normalized_name) DO UPDATE SET
+         display_name = CASE
+           WHEN TRIM(excluded.display_name) != '' THEN excluded.display_name
+           ELSE rate_memory.display_name
+         END,
+         unit = excluded.unit,
+         prev_rate_paise = CASE
+           WHEN rate_memory.rate_paise > 0 AND rate_memory.rate_paise != excluded.rate_paise
+             THEN rate_memory.rate_paise
+           ELSE rate_memory.prev_rate_paise
+         END,
+         rate_paise = excluded.rate_paise,
+         usage_count = rate_memory.usage_count + 1,
+         updated_at = excluded.updated_at`
+    ).run(id, normalizedName, cleanDisplayName, cleanUnit, newRatePaise, now);
+
+    const saved = db
       .prepare("SELECT * FROM rate_memory WHERE normalized_name = ? LIMIT 1")
       .get(normalizedName)!;
 
     return {
-      record: rowToRateMemory(updated),
-      rateChangedFrom: changed ? fromPaise(existing.ratePaise) : undefined,
+      record: rowToRateMemory(saved),
+      rateChangedFrom:
+        changed && existing ? fromPaise(existing.ratePaise) : undefined,
     };
-  }
-
-  const id = `rm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  db.prepare(
-    `INSERT INTO rate_memory
-      (id, normalized_name, display_name, unit, rate_paise, prev_rate_paise, usage_count, updated_at)
-     VALUES (?, ?, ?, ?, ?, NULL, 1, ?)`
-  ).run(id, normalizedName, displayName.trim() || normalizedName, cleanUnit, newRatePaise, now);
-
-  const inserted = db
-    .prepare("SELECT * FROM rate_memory WHERE id = ? LIMIT 1")
-    .get(id)!;
-
-  return { record: rowToRateMemory(inserted) };
+  });
 }
 
 /**

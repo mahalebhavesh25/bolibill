@@ -18,6 +18,14 @@ export type RateSource = "spoken" | "memory" | "tbd";
 export type ConfirmationCommand = "confirm" | "undo" | "fix";
 export type DeliveryStatus = "pending" | "sending" | "sent" | "failed";
 
+export type LedgerConflictCode =
+  | "OVERPAYMENT_REJECTED"
+  | "BILL_STATE_CONFLICT"
+  | "RATE_TBD_UNRESOLVED"
+  | "INTEGRITY_FAILED"
+  | "INVALID_PARENT_STATE"
+  | "PAYMENT_REFERENCE_CONFLICT";
+
 export interface BillItem {
   id: string;
   name: string;
@@ -79,6 +87,76 @@ export interface Bill {
   langOverridden?: boolean;
   notes?: string;
   translatedNotes?: string;
+}
+
+export interface LedgerBillRow {
+  id: string;
+  billNumber: string;
+  businessId: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  customerLang: string;
+  customerLangExplicit?: boolean;
+  sourceLang: string;
+  detectedLang: string | null;
+  langSource: string;
+  version: number;
+  parentBillId: string | null;
+  supersededByBillId: string | null;
+  docType: DocType;
+  items: BillItem[];
+  subtotalPaise: number;
+  gstPaise: number;
+  grandTotalPaise: number;
+  advancePaise: number;
+  paidPaise: number;
+  balanceDuePaise: number;
+  gstEnabled: boolean;
+  advancePct: number;
+  status: LedgerBillStatus;
+  sha256Hash: string;
+  shortSeal: string;
+  hashVersion: number;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  disputedAt: string | null;
+  disputeReason: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface RevisionItemChange {
+  name: string;
+  changeType: "added" | "removed" | "modified";
+  previousSubtotalPaise?: number;
+  currentSubtotalPaise?: number;
+  previousQty?: number;
+  currentQty?: number;
+  previousRatePaise?: number;
+  currentRatePaise?: number;
+}
+
+export interface RevisionDiff {
+  previousBillId: string;
+  previousVersion: number;
+  currentVersion: number;
+  previousTotalPaise: number;
+  currentTotalPaise: number;
+  deltaPaise: number;
+  changes: RevisionItemChange[];
+}
+
+export interface CustomerLedgerSummary {
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  preferredLang: string;
+  preferredLangExplicit: boolean;
+  billCount: number;
+  totalBilledPaise: number;
+  totalPaidPaise: number;
+  runningBalancePaise: number;
 }
 
 export interface ParseResult {

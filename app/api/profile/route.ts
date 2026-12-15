@@ -1,5 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getConfiguredApiKey } from "@/lib/env";
+import { NextRequest } from "next/server";
+import { apiOk, handleRouteError, resolveAiMode } from "@/lib/http/response";
+import {
+  asOptionalNullableString,
+  asOptionalString,
+  parseJsonBody,
+} from "@/lib/http/validation";
 import {
   getBusinessProfileFromLedger,
   upsertBusinessProfileInLedger,
@@ -8,43 +13,42 @@ import { normalizeTargetLanguage } from "@/lib/translateBridge";
 
 export const dynamic = "force-dynamic";
 
-function resolveMode(): "cloud" | "local-zero-key" {
-  return getConfiguredApiKey("GEMINI_API_KEY") ||
-    getConfiguredApiKey("SARVAM_API_KEY")
-    ? "cloud"
-    : "local-zero-key";
-}
-
 export async function GET() {
-  const profile = getBusinessProfileFromLedger();
-  return NextResponse.json(
-    { ok: true, mode: resolveMode(), profile },
-    { status: 200 }
-  );
+  try {
+    const profile = getBusinessProfileFromLedger();
+    return apiOk({ mode: resolveAiMode(), profile });
+  } catch (err) {
+    return handleRouteError(err, "Failed to load business profile.");
+  }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
-      businessName?: string;
-      shopName?: string;
-      upiId?: string;
-      upiVpa?: string;
-      phone?: string | null;
-      defaultLang?: string;
-      gstin?: string | null;
-    };
+    const body = await parseJsonBody(req, {
+      errorMessage: "Invalid JSON payload for business profile.",
+    });
 
-    const shopName = (body.shopName || body.businessName || "").trim();
-    const upiVpa = (body.upiVpa || body.upiId || "").trim();
-    const phone =
-      body.phone !== undefined ? (body.phone?.trim() || null) : undefined;
+    const shopName =
+      asOptionalString(body.shopName, "shopName", 120) ||
+      asOptionalString(body.businessName, "businessName", 120);
+    const upiVpa =
+      asOptionalString(body.upiVpa, "upiVpa", 120) ||
+      asOptionalString(body.upiId, "upiId", 120);
+    const phone = asOptionalNullableString(body.phone, "phone", 30);
+    const rawGstin = asOptionalNullableString(body.gstin, "gstin", 20);
     const gstin =
-      body.gstin !== undefined
-        ? body.gstin?.trim().toUpperCase() || null
-        : undefined;
-    const defaultLang = body.defaultLang
-      ? normalizeTargetLanguage(body.defaultLang)
+      rawGstin === undefined
+        ? undefined
+        : rawGstin === null
+          ? null
+          : rawGstin.toUpperCase();
+    const rawDefaultLang = asOptionalString(
+      body.defaultLang,
+      "defaultLang",
+      16
+    );
+    const defaultLang = rawDefaultLang
+      ? normalizeTargetLanguage(rawDefaultLang)
       : undefined;
 
     const profile = upsertBusinessProfileInLedger({
@@ -55,14 +59,8 @@ export async function POST(req: NextRequest) {
       gstin,
     });
 
-    return NextResponse.json(
-      { ok: true, mode: resolveMode(), profile },
-      { status: 200 }
-    );
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON payload for business profile." },
-      { status: 400 }
-    );
+    return apiOk({ mode: resolveAiMode(), profile });
+  } catch (err) {
+    return handleRouteError(err, "Failed to save business profile.");
   }
 }

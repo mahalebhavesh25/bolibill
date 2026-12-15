@@ -1,5 +1,11 @@
 import type { BillItem } from "./types";
 
+/**
+ * Threshold above which a bill triggers a high-value verification warning (₹5,00,000).
+ */
+export const HIGH_VALUE_THRESHOLD = 500000;
+export const HIGH_VALUE_THRESHOLD_PAISE = HIGH_VALUE_THRESHOLD * 100;
+
 export interface CalculateTotalsOptions {
   gstEnabled?: boolean;
   advancePercent?: number;

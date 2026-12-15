@@ -1,24 +1,26 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getConfiguredApiKey } from "@/lib/env";
+import { apiOk, handleRouteError } from "@/lib/http/response";
 import { buildMorningBriefing } from "@/lib/ledgerService";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const lang = searchParams.get("lang") || "hi-en";
+  try {
+    const { searchParams } = new URL(req.url);
+    const rawLang = searchParams.get("lang")?.trim().slice(0, 20);
+    const lang = rawLang || "hi-en";
 
-  const briefing = buildMorningBriefing(lang);
-  const mode = getConfiguredApiKey("SARVAM_API_KEY")
-    ? "cloud"
-    : "local-zero-key";
+    const briefing = buildMorningBriefing(lang);
+    const mode = getConfiguredApiKey("SARVAM_API_KEY")
+      ? "cloud"
+      : "local-zero-key";
 
-  return NextResponse.json(
-    {
-      ok: true,
+    return apiOk({
       mode,
       ...briefing,
-    },
-    { status: 200 }
-  );
+    });
+  } catch (err) {
+    return handleRouteError(err, "Failed to build morning briefing.");
+  }
 }
