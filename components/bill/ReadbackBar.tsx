@@ -77,14 +77,15 @@ export default function ReadbackBar({
 
   if (isMuted) {
     return (
-      <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
+      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700">
         <span className="font-semibold">{t.readbackMuted}</span>
         <button
           type="button"
           onClick={onToggleMute}
-          className="font-extrabold text-emerald-700 hover:underline"
+          className="min-h-11 px-2.5 inline-flex items-center gap-1 rounded-lg font-extrabold text-emerald-800 hover:bg-emerald-50 transition"
         >
-          🔊 {t.unmuteReadback}
+          <span aria-hidden="true">🔊</span>
+          <span>{t.unmuteReadback}</span>
         </button>
       </div>
     );
@@ -92,12 +93,15 @@ export default function ReadbackBar({
 
   return (
     <section
-      aria-label="5-second audio safety readback"
+      aria-label={t.safetyReadbackTitle}
       className="mt-3 rounded-2xl border border-emerald-700 bg-emerald-950 p-3 text-white shadow-md"
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-end gap-0.5 h-4 w-5 shrink-0" aria-hidden="true">
+          <div
+            className="flex items-end gap-0.5 h-4 w-5 shrink-0"
+            aria-hidden="true"
+          >
             <span
               className={`w-1 h-4 bg-emerald-400 rounded-full ${
                 isSpeaking ? "rms-bar" : "opacity-60 h-2"
@@ -124,7 +128,7 @@ export default function ReadbackBar({
               }`}
             />
           </div>
-          <span className="text-[11px] font-extrabold text-emerald-300 truncate">
+          <span className="text-[11px] font-extrabold text-emerald-200 truncate">
             {t.safetyReadbackTitle} ·{" "}
             {voiceEngine === "sarvam-cloud" ? "Bulbul v4" : "Local TTS"}
           </span>
@@ -134,19 +138,19 @@ export default function ReadbackBar({
           <button
             type="button"
             onClick={onReplay}
-            className="min-h-8 inline-flex items-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white transition"
+            className="min-h-11 inline-flex items-center gap-1 rounded-xl bg-emerald-800 hover:bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white transition"
           >
-            <RotateCcw className="h-3 w-3" />
-            {t.replay}
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t.replay}</span>
           </button>
           <button
             type="button"
             onClick={onToggleMute}
-            aria-label="Mute readback"
-            className="min-h-8 inline-flex items-center gap-1 rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition"
+            aria-label={t.mute}
+            className="min-h-11 inline-flex items-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-[11px] font-bold text-slate-100 transition"
           >
-            <VolumeX className="h-3 w-3" />
-            {t.mute}
+            <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t.mute}</span>
           </button>
         </div>
       </div>
@@ -160,27 +164,31 @@ export default function ReadbackBar({
           type="button"
           onClick={handleHandsFreeToggle}
           disabled={voiceCapture.isProcessing}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+          aria-pressed={voiceCapture.isListening}
+          className={`min-h-11 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold transition ${
             voiceCapture.isListening
-              ? "bg-rose-500 text-white animate-pulse"
-              : "text-emerald-300 hover:bg-emerald-900/70"
+              ? "bg-rose-600 text-white animate-pulse"
+              : "text-emerald-200 hover:bg-emerald-900/70"
           }`}
         >
-          <Mic className="h-3 w-3" />
-          {voiceCapture.isProcessing
-            ? t.parsing
-            : voiceCapture.isListening
-              ? t.listeningCmd
-              : `${t.voiceReplyBtn}:`}
+          <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            {voiceCapture.isProcessing
+              ? t.parsing
+              : voiceCapture.isListening
+                ? t.listeningCmd
+                : `${t.voiceReplyBtn}:`}
+          </span>
         </button>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onConfirmCommand}
-            className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] transition"
+            className="min-h-11 px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[11px] transition"
           >
-            ✓ {t.confirmHaanBtn}
+            <span aria-hidden="true">✓ </span>
+            {t.confirmHaanBtn}
           </button>
           <button
             type="button"
@@ -191,19 +199,24 @@ export default function ReadbackBar({
                 ? "Revert last edit or step"
                 : "Make a fix or edit first to undo"
             }
-            className={`px-2.5 py-1 rounded-lg font-extrabold text-[11px] transition ${
+            className={`min-h-11 px-3 py-1.5 rounded-xl font-extrabold text-[11px] transition ${
               canUndo
                 ? "bg-amber-400 hover:bg-amber-300 text-slate-950"
-                : "bg-amber-400/35 text-amber-100/70 cursor-not-allowed"
+                : "bg-amber-400/30 text-amber-100 cursor-not-allowed"
             }`}
           >
-            ↩ {t.undoBtn}
+            <span aria-hidden="true">↩ </span>
+            {t.undoBtn}
           </button>
         </div>
       </div>
 
       {lastCmdLabel && (
-        <p className="mt-1.5 text-[10px] font-bold text-emerald-300">
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-1.5 text-[11px] font-bold text-emerald-200"
+        >
           {lastCmdLabel}
         </p>
       )}

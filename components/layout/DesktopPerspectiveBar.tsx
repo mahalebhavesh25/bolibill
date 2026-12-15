@@ -30,11 +30,18 @@ export default function DesktopPerspectiveBar({
     : "/verify";
 
   return (
-    <header className="hidden md:block w-full bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-40 px-4 py-2.5">
+    <div
+      role="region"
+      aria-label="Desktop workspace perspective bar"
+      className="hidden md:block w-full bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-40 px-4 py-2.5"
+    >
       <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
         {/* Brand Identity */}
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shadow">
+          <div
+            aria-hidden="true"
+            className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center shadow"
+          >
             बो
           </div>
           <div>
@@ -42,11 +49,11 @@ export default function DesktopPerspectiveBar({
               <span className="text-white font-extrabold text-sm tracking-tight">
                 BoliBill
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">
                 DAYLIGHT PARCHI · ROUND 3
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-300">
               Closed-Loop Mobile Shell · SQLite + Deterministic Paise Math
             </p>
           </div>
@@ -54,58 +61,85 @@ export default function DesktopPerspectiveBar({
 
         {/* Surface Perspective Switcher + Engine Status Pill */}
         <div className="flex items-center gap-2">
-          <div
+          <nav
+            aria-label="Surface perspective"
             className="inline-flex bg-slate-800 p-1 rounded-xl border border-slate-700"
-            role="tablist"
-            aria-label="Surface Perspective"
           >
             {surface === "contractor" ? (
-              <span className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow">
-                📱 Contractor App
+              <span
+                aria-current="page"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow inline-flex items-center"
+              >
+                <span aria-hidden="true" className="mr-1">
+                  📱
+                </span>
+                Contractor App
               </span>
             ) : (
               <Link
                 href={contractorHref}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white transition inline-flex items-center"
               >
-                📱 Contractor App
+                <span aria-hidden="true" className="mr-1">
+                  📱
+                </span>
+                Contractor App
               </Link>
             )}
 
             {surface === "customer" ? (
-              <span className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow">
-                🔐 Buyer {verifyLabel}
+              <span
+                aria-current="page"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white shadow inline-flex items-center"
+              >
+                <span aria-hidden="true" className="mr-1">
+                  🔐
+                </span>
+                Buyer {verifyLabel}
               </span>
             ) : onOpenVerify ? (
               <button
                 type="button"
                 onClick={onOpenVerify}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white transition inline-flex items-center"
               >
-                🔐 Buyer {verifyLabel}
+                <span aria-hidden="true" className="mr-1">
+                  🔐
+                </span>
+                Buyer {verifyLabel}
               </button>
             ) : verifyBillId ? (
               <Link
                 href={`/verify/${encodeURIComponent(verifyBillId)}`}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white transition inline-flex items-center"
               >
-                🔐 Buyer {verifyLabel}
+                <span aria-hidden="true" className="mr-1">
+                  🔐
+                </span>
+                Buyer {verifyLabel}
               </Link>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 cursor-not-allowed">
-                🔐 Buyer /verify
+              <span
+                aria-disabled="true"
+                className="min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300/75 cursor-not-allowed inline-flex items-center"
+              >
+                <span aria-hidden="true" className="mr-1">
+                  🔐
+                </span>
+                Buyer /verify
               </span>
             )}
-          </div>
+          </nav>
 
           <div
             className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold border bg-slate-800 flex items-center gap-1.5 ${
               isCloud
-                ? "text-emerald-300 border-slate-700"
-                : "text-amber-300 border-slate-700"
+                ? "text-emerald-200 border-slate-700"
+                : "text-amber-200 border-slate-700"
             }`}
           >
             <span
+              aria-hidden="true"
               className={`w-2 h-2 rounded-full ${
                 isCloud ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
               }`}
@@ -114,6 +148,6 @@ export default function DesktopPerspectiveBar({
           </div>
         </div>
       </div>
-    </header>
+    </div>
   );
 }

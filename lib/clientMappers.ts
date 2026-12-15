@@ -1,7 +1,138 @@
-import { calculateBillTotals, fromPaise, toPaise } from "./paise";
-import type { LedgerBillRow } from "./ledgerService";
+import {
+  calculateBillTotals,
+  fromPaise,
+  HIGH_VALUE_THRESHOLD,
+  toPaise,
+} from "./paise";
 import { normalizeTargetLanguage } from "./translateBridge";
-import type { Bill, LedgerBillStatus, TargetLanguage } from "./types";
+import type {
+  Bill,
+  LedgerBillRow,
+  LedgerBillStatus,
+  TargetLanguage,
+  WhatsAppMessageRecord,
+} from "./types";
+
+export { HIGH_VALUE_THRESHOLD };
+
+/**
+ * Returns true when a ledger bill is still active/open (neither settled nor terminated).
+ */
+export function isBillOpen(row: Pick<LedgerBillRow, "status">): boolean {
+  return (
+    row.status !== "PAID" &&
+    row.status !== "SUPERSEDED" &&
+    row.status !== "VOIDED" &&
+    row.status !== "INTEGRITY_FAILED"
+  );
+}
+
+/**
+ * Returns true when a ledger bill is open and has a positive balance due.
+ */
+export function isBillPayable(
+  row: Pick<LedgerBillRow, "status" | "balanceDuePaise">
+): boolean {
+  return isBillOpen(row) && row.balanceDuePaise > 0;
+}
+
+export interface SimulatedSandboxResponse {
+  bill?: LedgerBillRow;
+  outboundMessage?: Record<string, unknown>;
+  inboundRecord?: WhatsAppMessageRecord;
+  outboundRecord?: WhatsAppMessageRecord;
+  receiptMessage?: Record<string, unknown>;
+  receiptRecord?: WhatsAppMessageRecord | null;
+}
+
+const DEFAULT_SIMULATED_VOICE_TRANSCRIPT =
+  "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance";
+
+/**
+ * Extracts persistent server WhatsAppMessageRecords (or constructs clean optimistic
+ * fallback stubs) from a `/api/sandbox/simulate` response. Shared by WorkspaceSheets
+ * and WhatsAppBotTab.
+ */
+export function extractSimulatedBotRecords(
+  action: "whatsapp_voice_note" | "upi_payment_received",
+  data: SimulatedSandboxResponse,
+  transcript?: string
+): WhatsAppMessageRecord[] {
+  const records: WhatsAppMessageRecord[] = [];
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  if (action === "whatsapp_voice_note" && data.bill) {
+    if (data.inboundRecord || data.outboundRecord) {
+      if (data.inboundRecord) records.push(data.inboundRecord);
+      if (data.outboundRecord) records.push(data.outboundRecord);
+      return records;
+    }
+
+    if (data.outboundMessage) {
+      records.push(
+        {
+          id: `sim_in_${now}`,
+          wamid: null,
+          direction: "inbound",
+          phone: "919876543210",
+          billId: data.bill.id,
+          payload: {
+            type: "audio",
+            text: transcript || DEFAULT_SIMULATED_VOICE_TRANSCRIPT,
+            simulated: true,
+          },
+          deliveryStatus: "sent",
+          retryCount: 0,
+          nextRetryAt: null,
+          createdAt: nowIso,
+        },
+        {
+          id: `sim_out_${now + 1}`,
+          wamid: null,
+          direction: "outbound",
+          phone: "919876543210",
+          billId: data.bill.id,
+          payload: data.outboundMessage,
+          deliveryStatus: "sent",
+          retryCount: 0,
+          nextRetryAt: null,
+          createdAt: new Date(now + 1).toISOString(),
+        }
+      );
+    }
+    return records;
+  }
+
+  if (action === "upi_payment_received") {
+    if (data.receiptRecord) {
+      records.push(data.receiptRecord);
+      return records;
+    }
+
+    if (data.receiptMessage) {
+      const receiptBillId =
+        data.bill?.id ||
+        (typeof data.receiptMessage.billId === "string"
+          ? data.receiptMessage.billId
+          : null);
+      records.push({
+        id: `sim_pay_${now}`,
+        wamid: null,
+        direction: "outbound",
+        phone: data.bill?.customerPhone || "919876543210",
+        billId: receiptBillId,
+        payload: data.receiptMessage,
+        deliveryStatus: "sent",
+        retryCount: 0,
+        nextRetryAt: null,
+        createdAt: nowIso,
+      });
+    }
+  }
+
+  return records;
+}
 
 /**
  * Converts a SQLite `LedgerBillRow` into a client-side `Bill` object
@@ -57,7 +188,7 @@ export function ledgerRowToClientBill(row: LedgerBillRow): Bill {
     gstPaise: row.gstPaise,
     grandTotalPaise: row.grandTotalPaise,
     advancePaise: row.advancePaise,
-    highValueWarning: fromPaise(row.grandTotalPaise) >= 50000,
+    highValueWarning: fromPaise(row.grandTotalPaise) > HIGH_VALUE_THRESHOLD,
     status:
       row.status === "PAID"
         ? "Paid"

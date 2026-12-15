@@ -19,33 +19,35 @@ export default function Toast({
   if (!message && undoSecondsLeft <= 0) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed top-2.5 left-1/2 z-50 w-[calc(100%-2rem)] max-w-[408px] -translate-x-1/2 rounded-2xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xl flex items-center justify-between gap-3"
-    >
-      <span className="leading-snug flex-1 min-w-0 break-words">
-        {message || `Updated (${undoSecondsLeft}s)`}
+    <div className="fixed top-2.5 md:top-[72px] left-1/2 z-50 w-[calc(100%-2rem)] max-w-[408px] -translate-x-1/2 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-xl flex items-center justify-between gap-2.5">
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="leading-snug flex-1 min-w-0 break-words py-1"
+      >
+        {message || "Updated"}
       </span>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0" aria-live="off">
         {onUndo && undoSecondsLeft > 0 && (
           <button
             type="button"
             onClick={onUndo}
-            className="min-h-9 inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition"
+            aria-label={`Undo last change (${undoSecondsLeft} seconds remaining)`}
+            className="min-h-11 inline-flex items-center gap-1 rounded-xl bg-emerald-400 hover:bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-slate-950 transition"
           >
-            <RotateCcw className="h-3 w-3" />
-            Undo ({undoSecondsLeft}s)
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Undo ({undoSecondsLeft}s)</span>
           </button>
         )}
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss notification"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+          className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white transition"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>

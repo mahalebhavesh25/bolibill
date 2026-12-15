@@ -1,6 +1,6 @@
 "use client";
 
-import { jsPDF } from "jspdf";
+import type { jsPDF as JsPdfInstance } from "jspdf";
 import QRCode from "qrcode";
 import type { Bill, BusinessProfile, ReminderTone, TargetLanguage } from "./types";
 import { toPdfAscii } from "./voiceParser";
@@ -13,6 +13,7 @@ import {
   calculateBillTotals,
   formatINR as formatINRPaise,
   fromPaise,
+  HIGH_VALUE_THRESHOLD,
   toPaise,
 } from "./paise";
 
@@ -167,7 +168,7 @@ async function ensureBrowserFontLoaded(script: PdfScript): Promise<void> {
 }
 
 async function tryLoadScriptFont(
-  doc: jsPDF,
+  doc: JsPdfInstance,
   script: PdfScript
 ): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -196,7 +197,7 @@ async function tryLoadScriptFont(
 }
 
 async function loadNeededPdfFonts(
-  doc: jsPDF,
+  doc: JsPdfInstance,
   languages: Array<TargetLanguage | null | undefined>,
   textsToInspect: string[]
 ): Promise<LoadedPdfFonts> {
@@ -344,7 +345,7 @@ function renderShapedIndicPng(
 }
 
 function drawSafePdfText(
-  doc: jsPDF,
+  doc: JsPdfInstance,
   text: string,
   x: number,
   y: number,
@@ -418,7 +419,7 @@ function drawSafePdfText(
 }
 
 function drawInlineBilingualLabel(
-  doc: jsPDF,
+  doc: JsPdfInstance,
   primaryLabel: string,
   secondaryLabel: string,
   x: number,
@@ -491,7 +492,8 @@ export async function downloadBillPdf(
   bill: Bill,
   profile: BusinessProfile,
   options: PdfExportOptions = {}
-): Promise<jsPDF> {
+): Promise<JsPdfInstance> {
+  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const resolvedCustomerLang = normalizeTargetLanguage(
@@ -1204,7 +1206,7 @@ export function decodePortableBillParam(encoded: string): Bill | null {
       advancePaise: calc.advancePaise,
       paidPaise: calc.paidPaise,
       balanceDuePaise: calc.balanceDuePaise,
-      highValueWarning: grandTotal > 500000,
+      highValueWarning: grandTotal > HIGH_VALUE_THRESHOLD,
       status:
         calc.balanceDuePaise === 0 && calc.grandTotalPaise > 0
           ? "Paid"

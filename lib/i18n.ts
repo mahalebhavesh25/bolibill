@@ -159,6 +159,38 @@ export interface UiStrings {
   generatingPdfBtn: string;
   scanToPayTitle: string;
   scopeSealTitle: string;
+
+  // Extended Localized Labels (Appended for Full 5-Language Parity)
+  itemsLabel: string;
+  addRowBtn: string;
+  qtyLabel: string;
+  unitLabel: string;
+  rateLabel: string;
+  selfCorrectedBadge: string;
+  updatedRateBadge: string;
+  revisedAdditionBadge: string;
+  highValueWarningText: string;
+  simulatorSheetTitle: string;
+  simulatorSheetSubtitle: string;
+  simVoiceWebhookBtn: string;
+  simUpiWebhookBtn: string;
+  demoVideoSheetSubtitle: string;
+  watchOnYoutubeBtn: string;
+  keytermsSheetSubtitle: string;
+  loadingKeyterms: string;
+  loadingLedger: string;
+  billedLabel: string;
+  paidLabel: string;
+  settledBadge: string;
+  openBtn: string;
+  signOffLink: string;
+  amountReceivedLabel: string;
+  toneGentle: string;
+  toneFirm: string;
+  toneFinal: string;
+  upiInvalidHint: string;
+  gstinInvalidHint: string;
+  closeSheetLabel: string;
 }
 
 export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
@@ -301,6 +333,42 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     generatingPdfBtn: "Generating PDF...",
     scanToPayTitle: "Scan UPI QR to Pay",
     scopeSealTitle: "SHA-256 Scope Seal",
+
+    itemsLabel: "Items",
+    addRowBtn: "Add Row",
+    qtyLabel: "Qty",
+    unitLabel: "Unit",
+    rateLabel: "Rate (₹)",
+    selfCorrectedBadge: "Self-corrected",
+    updatedRateBadge: "Updated",
+    revisedAdditionBadge: "Revised Addition",
+    highValueWarningText:
+      "High-value bill above ₹5,00,000 — please verify every rate carefully before sending.",
+    simulatorSheetTitle: "AB0 Closed-Loop Sandbox Simulator",
+    simulatorSheetSubtitle:
+      "Trigger external webhooks live in Zero-Key Docker or Cloud mode:",
+    simVoiceWebhookBtn: "1. Inbound WhatsApp Voice Note Webhook",
+    simUpiWebhookBtn: "2. Inbound UPI Payment Callback (Auto-Paid)",
+    demoVideoSheetSubtitle:
+      "BoliBill — Voice-to-WhatsApp Quotes, Bills & UPI Links | Scaler × Wispr Flow Hackathon",
+    watchOnYoutubeBtn: "Watch on YouTube",
+    keytermsSheetSubtitle:
+      "Auto-extracted from SQLite Rate Memory & historical bills",
+    loadingKeyterms: "Loading trade keyterms...",
+    loadingLedger: "Loading SQLite khata...",
+    billedLabel: "Billed",
+    paidLabel: "Paid",
+    settledBadge: "Settled ✓",
+    openBtn: "Open",
+    signOffLink: "Sign-Off",
+    amountReceivedLabel: "Amount Received (₹)",
+    toneGentle: "Gentle",
+    toneFirm: "Firm",
+    toneFinal: "Final",
+    upiInvalidHint: "Enter a valid UPI ID containing @ (e.g. name@upi)",
+    gstinInvalidHint:
+      "GSTIN must be 15 alphanumeric characters (e.g. 27AAAAA0000A1Z5)",
+    closeSheetLabel: "Close sheet",
   },
 
   hi: {
@@ -442,6 +510,41 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     generatingPdfBtn: "PDF बन रहा है...",
     scanToPayTitle: "भुगतान के लिए UPI QR स्कैन करें",
     scopeSealTitle: "SHA-256 सुरक्षा सील",
+
+    itemsLabel: "सामान",
+    addRowBtn: "आइटम जोड़ें",
+    qtyLabel: "मात्रा",
+    unitLabel: "इकाई",
+    rateLabel: "दर (₹)",
+    selfCorrectedBadge: "स्वतः सुधारा गया",
+    updatedRateBadge: "बदला गया",
+    revisedAdditionBadge: "संशोधित जोड़",
+    highValueWarningText:
+      "₹5,00,000 से अधिक का बिल — भेजने से पहले हर दर ध्यान से जांच लें।",
+    simulatorSheetTitle: "AB0 क्लोज्ड-लूप सैंडबॉक्स सिम्युलेटर",
+    simulatorSheetSubtitle:
+      "ज़ीरो-की डॉकर या क्लाउड मोड में लाइव वेबहुक चलाएं:",
+    simVoiceWebhookBtn: "1. इनबाउंड व्हाट्सएप वॉइस नोट वेबहुक",
+    simUpiWebhookBtn: "2. इनबाउंड UPI पेमेंट कॉलबैक (ऑटो-पेड)",
+    demoVideoSheetSubtitle:
+      "BoliBill — वॉइस से व्हाट्सएप कोटेशन, बिल और UPI लिंक डेमो",
+    watchOnYoutubeBtn: "YouTube पर देखें",
+    keytermsSheetSubtitle:
+      "SQLite रेट मेमोरी और पुराने बिलों से निकाले गए व्यापार शब्द",
+    loadingKeyterms: "ट्रेड शब्द लोड हो रहे हैं...",
+    loadingLedger: "SQLite खाता लोड हो रहा है...",
+    billedLabel: "कुल बिल",
+    paidLabel: "प्राप्त",
+    settledBadge: "पूरा जमा ✓",
+    openBtn: "खोलें",
+    signOffLink: "मंज़ूरी",
+    amountReceivedLabel: "प्राप्त राशि (₹)",
+    toneGentle: "विनम्र",
+    toneFirm: "सख्त",
+    toneFinal: "अंतिम",
+    upiInvalidHint: "सही UPI ID डालें जिसमें @ हो (जैसे: name@upi)",
+    gstinInvalidHint: "GSTIN 15 अक्षरों/अंकों का होना चाहिए (जैसे: 27AAAAA0000A1Z5)",
+    closeSheetLabel: "शीट बंद करें",
   },
 
   mr: {
@@ -583,6 +686,41 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     generatingPdfBtn: "PDF तयार होत आहे...",
     scanToPayTitle: "पैसे भरण्यासाठी UPI QR स्कॅन करा",
     scopeSealTitle: "SHA-256 सुरक्षा सील",
+
+    itemsLabel: "वस्तू",
+    addRowBtn: "नवीन ओळ",
+    qtyLabel: "प्रमाण",
+    unitLabel: "एकक",
+    rateLabel: "दर (₹)",
+    selfCorrectedBadge: "स्वतः सुधारले",
+    updatedRateBadge: "सुधारित",
+    revisedAdditionBadge: "वाढीव काम",
+    highValueWarningText:
+      "₹5,00,000 पेक्षा जास्त रकमेचे बिल — पाठवण्यापूर्वी सर्व दर तपासा.",
+    simulatorSheetTitle: "AB0 सँडबॉक्स सिम्युलेटर",
+    simulatorSheetSubtitle:
+      "झिरो-की डॉकर किंवा क्लाउड मोडमध्ये थेट वेबहुक चालवा:",
+    simVoiceWebhookBtn: "1. इनबाउंड व्हॉट्सअ‍ॅप व्हॉइस नोट वेबहुक",
+    simUpiWebhookBtn: "2. इनबाउंड UPI पेमेंट कॉलबॅक (ऑटो-पेड)",
+    demoVideoSheetSubtitle:
+      "BoliBill — व्हॉइसवरून व्हॉट्सअ‍ॅप कोटेशन, बिल आणि UPI लिंक डेमो",
+    watchOnYoutubeBtn: "YouTube वर पहा",
+    keytermsSheetSubtitle:
+      "SQLite दर मेमरी आणि मागील बिलांमधून काढलेले व्यापार शब्द",
+    loadingKeyterms: "व्यापार शब्द लोड होत आहेत...",
+    loadingLedger: "SQLite खाते लोड होत आहे...",
+    billedLabel: "एकूण बिल",
+    paidLabel: "जमा",
+    settledBadge: "पूर्ण जमा ✓",
+    openBtn: "उघडा",
+    signOffLink: "मंजुरी",
+    amountReceivedLabel: "मिळालेली रक्कम (₹)",
+    toneGentle: "नम्र",
+    toneFirm: "ठाम",
+    toneFinal: "अंतिम",
+    upiInvalidHint: "@ असलेला वैध UPI ID टाका (उदा. name@upi)",
+    gstinInvalidHint: "GSTIN १५ अक्षरे/अंकांचा असावा (उदा. 27AAAAA0000A1Z5)",
+    closeSheetLabel: "शीट बंद करा",
   },
 
   kn: {
@@ -724,6 +862,42 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     generatingPdfBtn: "PDF ತಯಾರಾಗುತ್ತಿದೆ...",
     scanToPayTitle: "ಪಾವತಿಸಲು UPI QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
     scopeSealTitle: "SHA-256 ಭದ್ರತಾ ಸೀಲ್",
+
+    itemsLabel: "ವಸ್ತುಗಳು",
+    addRowBtn: "ಸಾಲು ಸೇರಿಸಿ",
+    qtyLabel: "ಪ್ರಮಾಣ",
+    unitLabel: "ಘಟಕ",
+    rateLabel: "ದರ (₹)",
+    selfCorrectedBadge: "ಸ್ವಯಂ ತಿದ್ದುಪಡಿ",
+    updatedRateBadge: "ನವೀಕರಿಸಲಾಗಿದೆ",
+    revisedAdditionBadge: "ತಿದ್ದುಪಡಿ ಸೇರ್ಪಡೆ",
+    highValueWarningText:
+      "₹5,00,000 ಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಮೊತ್ತದ ಬಿಲ್ — ಕಳುಹಿಸುವ ಮೊದಲು ದರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+    simulatorSheetTitle: "AB0 ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಸಿಮ್ಯುಲೇಟರ್",
+    simulatorSheetSubtitle:
+      "ಲೋಕಲ್ ಡಾಕರ್ ಅಥವಾ ಕ್ಲೌಡ್ ಮೋಡ್‌ನಲ್ಲಿ ವೆಬ್‌ಹುಕ್‌ಗಳನ್ನು ಪರೀಕ್ಷಿಸಿ:",
+    simVoiceWebhookBtn: "1. ಒಳಬರುವ ವಾಟ್ಸಾಪ್ ಧ್ವನಿ ಸಂದೇಶ ವೆಬ್‌ಹುಕ್",
+    simUpiWebhookBtn: "2. ಒಳಬರುವ UPI ಪಾವತಿ ಕಾಲ್‌ಬ್ಯಾಕ್ (ಸ್ವಯಂ ಪಾವತಿ)",
+    demoVideoSheetSubtitle:
+      "BoliBill — ಧ್ವನಿಯಿಂದ ವಾಟ್ಸಾಪ್ ಅಂದಾಜು, ಬಿಲ್ ಮತ್ತು UPI ಲಿಂಕ್ ಡೆಮೋ",
+    watchOnYoutubeBtn: "YouTube ನಲ್ಲಿ ವೀಕ್ಷಿಸಿ",
+    keytermsSheetSubtitle:
+      "SQLite ದರ ಮೆಮೊರಿ ಮತ್ತು ಹಿಂದಿನ ಬಿಲ್‌ಗಳಿಂದ ತೆಗೆದ ವ್ಯಾಪಾರ ಪದಗಳು",
+    loadingKeyterms: "ವ್ಯಾಪಾರ ಪದಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...",
+    loadingLedger: "SQLite ಖಾತಾ ಲೋಡ್ ಆಗುತ್ತಿದೆ...",
+    billedLabel: "ಒಟ್ಟು ಬಿಲ್",
+    paidLabel: "ಪಾವತಿಸಿದ",
+    settledBadge: "ಪೂರ್ಣ ಪಾವತಿ ✓",
+    openBtn: "ತೆರೆಯಿರಿ",
+    signOffLink: "ಒಪ್ಪಿಗೆ",
+    amountReceivedLabel: "ಸ್ವೀಕರಿಸಿದ ಮೊತ್ತ (₹)",
+    toneGentle: "ಸೌಮ್ಯ",
+    toneFirm: "ದೃಢ",
+    toneFinal: "ಅಂತಿಮ",
+    upiInvalidHint: "@ ಹೊಂದಿರುವ ಮಾನ್ಯ UPI ID ನಮೂದಿಸಿ (ಉದಾ. name@upi)",
+    gstinInvalidHint:
+      "GSTIN 15 ಅಕ್ಷರ/ಅಂಕಿಗಳನ್ನು ಹೊಂದಿರಬೇಕು (ಉದಾ. 27AAAAA0000A1Z5)",
+    closeSheetLabel: "ಶೀಟ್ ಮುಚ್ಚಿ",
   },
 
   ta: {
@@ -865,6 +1039,42 @@ export const UI_TRANSLATIONS: Record<TargetLanguage, UiStrings> = {
     generatingPdfBtn: "PDF உருவாகிறது...",
     scanToPayTitle: "பணம் செலுத்த UPI QR ஸ்கேன் செய்க",
     scopeSealTitle: "SHA-256 பாதுகாப்பு சீல்",
+
+    itemsLabel: "பொருட்கள்",
+    addRowBtn: "வரிசை சேர்",
+    qtyLabel: "அளவு",
+    unitLabel: "அலகு",
+    rateLabel: "விலை (₹)",
+    selfCorrectedBadge: "தானாக திருத்தப்பட்டது",
+    updatedRateBadge: "புதுப்பிக்கப்பட்டது",
+    revisedAdditionBadge: "திருத்தப்பட்ட சேர்க்கை",
+    highValueWarningText:
+      "₹5,00,000-க்கு மேல் உள்ள பில் — அனுப்பும் முன் ஒவ்வொரு விலையையும் சரிபார்க்கவும்.",
+    simulatorSheetTitle: "AB0 சோதனை சிமுலேட்டர்",
+    simulatorSheetSubtitle:
+      "லோக்கல் டாக்கர் அல்லது கிளவுட் முறையில் வெப்ஹூக்குகளை சோதிக்கவும்:",
+    simVoiceWebhookBtn: "1. உள்வரும் வாட்ஸ்அப் குரல் செய்தி வெப்ஹூக்",
+    simUpiWebhookBtn: "2. உள்வரும் UPI பண வரவு கால்பேக் (தானியங்கி)",
+    demoVideoSheetSubtitle:
+      "BoliBill — குரல் வழியாக வாட்ஸ்அப் பில் மற்றும் UPI இணைப்பு டெமோ",
+    watchOnYoutubeBtn: "YouTube-ல் பார்க்க",
+    keytermsSheetSubtitle:
+      "SQLite விலை நினைவகம் மற்றும் பழைய பில்களிலிருந்து எடுத்த சொற்கள்",
+    loadingKeyterms: "தொழில் சொற்கள் ஏற்றப்படுகிறது...",
+    loadingLedger: "SQLite கணக்கு ஏற்றப்படுகிறது...",
+    billedLabel: "பில் தொகை",
+    paidLabel: "பெற்றது",
+    settledBadge: "முழுவதும் பெற்றது ✓",
+    openBtn: "திற",
+    signOffLink: "ஒப்புதல்",
+    amountReceivedLabel: "பெற்ற தொகை (₹)",
+    toneGentle: "மென்மையான",
+    toneFirm: "உறுதியான",
+    toneFinal: "இறுதி",
+    upiInvalidHint: "@ கொண்ட சரியான UPI ID உள்ளிடவும் (எ.கா. name@upi)",
+    gstinInvalidHint:
+      "GSTIN 15 எழுத்துகள்/எண்கள் கொண்டதாக இருக்க வேண்டும் (எ.கா. 27AAAAA0000A1Z5)",
+    closeSheetLabel: "தாளை மூடு",
   },
 };
 

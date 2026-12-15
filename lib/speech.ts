@@ -9,7 +9,19 @@ export interface SpeakReadbackOptions {
   onFallbackNotice?: (notice: string) => void;
 }
 
+let playbackSeq = 0;
 let activeAudio: HTMLAudioElement | null = null;
+let activeAudioFinish: (() => void) | null = null;
+let activeUtteranceFinish: (() => void) | null = null;
+let activeFetchController: AbortController | null = null;
+let activeSafetyTimer: number | null = null;
+
+function clearSafetyTimer(): void {
+  if (activeSafetyTimer !== null && typeof window !== "undefined") {
+    window.clearTimeout(activeSafetyTimer);
+    activeSafetyTimer = null;
+  }
+}
 
 export function targetLangToSpeechLocale(lang: TargetLanguage): SpeechLocale {
   switch (lang) {
@@ -28,18 +40,114 @@ export function targetLangToSpeechLocale(lang: TargetLanguage): SpeechLocale {
 }
 
 export function stopSpeaking(): void {
-  if (typeof window === "undefined") return;
+  playbackSeq += 1;
+
+  if (activeFetchController) {
+    activeFetchController.abort();
+    activeFetchController = null;
+  }
+
+  clearSafetyTimer();
+
+  const pendingUtteranceFinish = activeUtteranceFinish;
+  activeUtteranceFinish = null;
+  if (pendingUtteranceFinish) {
+    pendingUtteranceFinish();
+  }
+
+  const pendingAudioFinish = activeAudioFinish;
+  activeAudioFinish = null;
+
+  if (typeof window === "undefined") {
+    activeAudio = null;
+    if (pendingAudioFinish) pendingAudioFinish();
+    return;
+  }
+
   try {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     if (activeAudio) {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
       activeAudio = null;
     }
   } catch {
-    // ignore speech cancel errors
+    activeAudio = null;
   }
+
+  if (pendingAudioFinish) {
+    pendingAudioFinish();
+  }
+}
+
+function playAudioBase64WithSeq(
+  audioBase64: string,
+  mimeType: string,
+  mySeq: number,
+  onStart?: () => void,
+  onEnd?: () => void
+): Promise<void> {
+  if (typeof window === "undefined" || !audioBase64.trim()) {
+    onEnd?.();
+    return Promise.resolve();
+  }
+
+  if (mySeq !== playbackSeq) {
+    onEnd?.();
+    return Promise.resolve();
+  }
+
+  const clean = audioBase64.trim();
+  const src = clean.startsWith("data:")
+    ? clean
+    : `data:${mimeType};base64,${clean}`;
+
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const audio = new Audio(src);
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      audio.onended = null;
+      audio.onerror = null;
+      if (activeAudio === audio) {
+        activeAudio = null;
+      }
+      if (activeAudioFinish === finish) {
+        activeAudioFinish = null;
+      }
+      onEnd?.();
+      resolve();
+    };
+
+    activeAudio = audio;
+    activeAudioFinish = finish;
+    audio.onended = finish;
+    audio.onerror = finish;
+
+    onStart?.();
+    audio.play().catch(finish);
+  });
+}
+
+/**
+ * Plays base64-encoded audio tracked by BoliBill's monotonic playback token and
+ * shared `activeAudio` handle so `stopSpeaking()` cancels active playback cleanly.
+ */
+export function playAudioBase64(
+  audioBase64: string,
+  mimeType = "audio/wav"
+): Promise<void> {
+  if (typeof window === "undefined" || !audioBase64.trim()) {
+    return Promise.resolve();
+  }
+  stopSpeaking();
+  const mySeq = playbackSeq;
+  return playAudioBase64WithSeq(audioBase64, mimeType, mySeq);
 }
 
 function getVoicesWithWait(): Promise<SpeechSynthesisVoice[]> {
@@ -82,41 +190,71 @@ export async function speakReadback(
   }
 
   stopSpeaking();
+  const mySeq = playbackSeq;
 
   if (engine === "sarvam-cloud") {
+    const controller = new AbortController();
+    activeFetchController = controller;
     try {
       const res = await fetch("/api/voice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "tts", text, language }),
+        signal: controller.signal,
       });
+
+      if (mySeq !== playbackSeq || controller.signal.aborted) {
+        onEnd?.();
+        return;
+      }
+
       if (res.ok) {
         const data = (await res.json()) as {
           mode?: string;
           audioBase64?: string | null;
         };
+
+        if (mySeq !== playbackSeq || controller.signal.aborted) {
+          onEnd?.();
+          return;
+        }
+
         if (data.mode === "sarvam-cloud" && data.audioBase64) {
-          const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
-          activeAudio = audio;
-          onStart?.();
-          audio.onended = () => onEnd?.();
-          audio.onerror = () => onEnd?.();
-          await audio.play();
+          await playAudioBase64WithSeq(
+            data.audioBase64,
+            "audio/wav",
+            mySeq,
+            onStart,
+            onEnd
+          );
           return;
         }
       }
     } catch {
+      if (mySeq !== playbackSeq || controller.signal.aborted) {
+        onEnd?.();
+        return;
+      }
       // Fall through cleanly to local browser speechSynthesis
+    } finally {
+      if (activeFetchController === controller) {
+        activeFetchController = null;
+      }
     }
   }
 
-  if (!("speechSynthesis" in window)) {
+  if (mySeq !== playbackSeq || !("speechSynthesis" in window)) {
     onEnd?.();
     return;
   }
 
   try {
     const voices = await getVoicesWithWait();
+    if (mySeq !== playbackSeq) {
+      onEnd?.();
+      return;
+    }
+
     const langPrefix = language.slice(0, 2).toLowerCase();
 
     const exactOrPrefixVoice =
@@ -163,10 +301,21 @@ export async function speakReadback(
     const safeEnd = () => {
       if (ended) return;
       ended = true;
+      if (activeUtteranceFinish === safeEnd) {
+        activeUtteranceFinish = null;
+      }
+      if (mySeq === playbackSeq) {
+        clearSafetyTimer();
+      }
       onEnd?.();
     };
 
-    utterance.onstart = () => onStart?.();
+    activeUtteranceFinish = safeEnd;
+    utterance.onstart = () => {
+      if (mySeq === playbackSeq) {
+        onStart?.();
+      }
+    };
     utterance.onend = safeEnd;
     utterance.onerror = safeEnd;
 
@@ -174,7 +323,13 @@ export async function speakReadback(
     window.speechSynthesis.speak(utterance);
 
     // Safety guard for headless environments where speechSynthesis fires neither onend nor onerror
-    window.setTimeout(safeEnd, 12000);
+    clearSafetyTimer();
+    activeSafetyTimer = window.setTimeout(() => {
+      if (mySeq === playbackSeq) {
+        activeSafetyTimer = null;
+        safeEnd();
+      }
+    }, 12000);
   } catch {
     onEnd?.();
   }

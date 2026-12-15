@@ -30,6 +30,10 @@ export const DEFAULT_PROFILE: BusinessProfile = {
   defaultLang: "en",
 };
 
+function isBrowser(): boolean {
+  return typeof window !== "undefined";
+}
+
 function normalizeProfileLang(raw?: string | null): TargetLanguage {
   const clean = String(raw || "en").trim().toLowerCase();
   if (clean.startsWith("hi")) return "hi";
@@ -39,14 +43,36 @@ function normalizeProfileLang(raw?: string | null): TargetLanguage {
   return "en";
 }
 
+function isValidBillLike(value: unknown): value is Bill {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<Bill>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    Array.isArray(candidate.items)
+  );
+}
+
+function isValidBotMessageLike(value: unknown): value is WhatsAppMessageRecord {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<WhatsAppMessageRecord>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    (candidate.direction === "inbound" || candidate.direction === "outbound") &&
+    typeof candidate.createdAt === "string"
+  );
+}
+
 export function loadProfile(): BusinessProfile {
-  if (typeof window === "undefined") return DEFAULT_PROFILE;
+  if (!isBrowser()) return DEFAULT_PROFILE;
   try {
     const raw = window.localStorage.getItem(PROFILE_KEY);
     if (!raw) return DEFAULT_PROFILE;
     const parsed = JSON.parse(raw) as Partial<BusinessProfile>;
 
-    let businessName = parsed.businessName?.trim() || DEFAULT_PROFILE.businessName;
+    let businessName =
+      parsed.businessName?.trim() || DEFAULT_PROFILE.businessName;
     let upiId = parsed.upiId?.trim() || DEFAULT_PROFILE.upiId;
     let migrated = false;
 
@@ -79,7 +105,7 @@ export function loadProfile(): BusinessProfile {
 }
 
 export function saveProfile(profile: BusinessProfile): void {
-  if (typeof window === "undefined") return;
+  if (!isBrowser()) return;
   try {
     window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
   } catch {
@@ -88,19 +114,19 @@ export function saveProfile(profile: BusinessProfile): void {
 }
 
 export function loadBills(): Bill[] {
-  if (typeof window === "undefined") return [];
+  if (!isBrowser()) return [];
   try {
     const raw = window.localStorage.getItem(BILLS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Bill[]) : [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isValidBillLike) : [];
   } catch {
     return [];
   }
 }
 
 export function saveBills(bills: Bill[]): void {
-  if (typeof window === "undefined") return;
+  if (!isBrowser()) return;
   try {
     window.localStorage.setItem(BILLS_KEY, JSON.stringify(bills));
   } catch {
@@ -111,11 +137,14 @@ export function saveBills(bills: Bill[]): void {
 export function seedInitialBillsIfEmpty(): Bill[] {
   const existing = loadBills();
   if (existing.length > 0) return existing;
-  if (
-    typeof window !== "undefined" &&
-    window.localStorage.getItem(SKIP_SEED_KEY) === "1"
-  ) {
-    return [];
+  if (isBrowser()) {
+    try {
+      if (window.localStorage.getItem(SKIP_SEED_KEY) === "1") {
+        return [];
+      }
+    } catch {
+      // ignore storage access errors
+    }
   }
 
   const seeded = parseVoiceBill(
@@ -124,7 +153,9 @@ export function seedInitialBillsIfEmpty(): Bill[] {
   seeded.id = "seed_vikram_bill";
   seeded.billNumber = "BB-1042";
   seeded.status = "Pending";
-  seeded.createdAt = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+  seeded.createdAt = new Date(
+    Date.now() - 4 * 24 * 60 * 60 * 1000
+  ).toISOString();
 
   const initial = [seeded];
   saveBills(initial);
@@ -132,7 +163,7 @@ export function seedInitialBillsIfEmpty(): Bill[] {
 }
 
 export function upsertBill(bill: Bill): Bill[] {
-  if (typeof window !== "undefined") {
+  if (isBrowser()) {
     try {
       window.localStorage.removeItem(SKIP_SEED_KEY);
     } catch {
@@ -150,7 +181,7 @@ export function upsertBill(bill: Bill): Bill[] {
 }
 
 export function clearStoredBillsAndBotCache(): void {
-  if (typeof window === "undefined") return;
+  if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(BILLS_KEY);
     window.localStorage.removeItem(BOT_MESSAGES_KEY);
@@ -194,19 +225,19 @@ export function mergeBotMessages(
 }
 
 export function loadBotMessages(): WhatsAppMessageRecord[] {
-  if (typeof window === "undefined") return [];
+  if (!isBrowser()) return [];
   try {
     const raw = window.localStorage.getItem(BOT_MESSAGES_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as WhatsAppMessageRecord[]) : [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isValidBotMessageLike) : [];
   } catch {
     return [];
   }
 }
 
 export function saveBotMessages(messages: WhatsAppMessageRecord[]): void {
-  if (typeof window === "undefined") return;
+  if (!isBrowser()) return;
   try {
     window.localStorage.setItem(
       BOT_MESSAGES_KEY,
@@ -225,7 +256,7 @@ export function normalizeContractorTab(
 }
 
 export function saveReturnContext(ctx: ReturnNavContext): void {
-  if (typeof window === "undefined") return;
+  if (!isBrowser()) return;
   try {
     window.sessionStorage.setItem(RETURN_CTX_KEY, JSON.stringify(ctx));
   } catch {
@@ -234,7 +265,7 @@ export function saveReturnContext(ctx: ReturnNavContext): void {
 }
 
 export function loadReturnContext(): ReturnNavContext | null {
-  if (typeof window === "undefined") return null;
+  if (!isBrowser()) return null;
   try {
     const raw = window.sessionStorage.getItem(RETURN_CTX_KEY);
     if (!raw) return null;
@@ -251,7 +282,9 @@ export function loadReturnContext(): ReturnNavContext | null {
   }
 }
 
-export function buildContractorReturnHref(ctx?: ReturnNavContext | null): string {
+export function buildContractorReturnHref(
+  ctx?: ReturnNavContext | null
+): string {
   if (!ctx) return "/";
   const params = new URLSearchParams();
   params.set("tab", ctx.tab);

@@ -3,14 +3,18 @@
 import React, { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import BottomSheet from "@/components/ui/BottomSheet";
-import { ledgerRowToClientBill } from "@/lib/clientMappers";
+import {
+  extractSimulatedBotRecords,
+  ledgerRowToClientBill,
+  type SimulatedSandboxResponse,
+} from "@/lib/clientMappers";
+import { getUiStrings } from "@/lib/i18n";
+import { fromPaise } from "@/lib/paise";
 import {
   DEFAULT_DEMO_VIDEO_URL,
+  normalizeDemoVideoUrl,
   toYouTubeEmbedUrl,
-} from "@/lib/env";
-import { getUiStrings } from "@/lib/i18n";
-import type { LedgerBillRow } from "@/lib/ledgerService";
-import { fromPaise } from "@/lib/paise";
+} from "@/lib/publicConfig";
 import {
   clearStoredBillsAndBotCache,
   loadBotMessages,
@@ -18,7 +22,7 @@ import {
   saveBotMessages,
   upsertBill,
 } from "@/lib/storage";
-import type { TargetLanguage, WhatsAppMessageRecord } from "@/lib/types";
+import type { TargetLanguage } from "@/lib/types";
 
 interface WorkspaceSheetsProps {
   activeSheet: "simulator" | "demo" | "keyterms" | "clear" | null;
@@ -48,22 +52,35 @@ export default function WorkspaceSheets({
   const [loadingData, setLoadingData] = useState(false);
 
   const resolvedVideoUrl =
-    demoVideoUrl ||
-    process.env.NEXT_PUBLIC_DEMO_VIDEO_URL ||
+    normalizeDemoVideoUrl(demoVideoUrl) ||
+    normalizeDemoVideoUrl(process.env.NEXT_PUBLIC_DEMO_VIDEO_URL) ||
     DEFAULT_DEMO_VIDEO_URL;
   const embedUrl = toYouTubeEmbedUrl(resolvedVideoUrl);
 
   useEffect(() => {
-    if (activeSheet === "keyterms") {
-      setLoadingData(true);
-      fetch("/api/voice")
-        .then((r) => r.json())
-        .then((data: { keyterms?: string[] }) =>
-          setKeyterms(data.keyterms || [])
-        )
-        .catch(() => {})
-        .finally(() => setLoadingData(false));
-    }
+    if (activeSheet !== "keyterms") return;
+    const controller = new AbortController();
+    setLoadingData(true);
+
+    fetch("/api/voice", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { keyterms?: string[] } | null) => {
+        if (!controller.signal.aborted && data) {
+          setKeyterms(data.keyterms || []);
+        }
+      })
+      .catch(() => {
+        // ignore abort or offline error
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingData(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
   }, [activeSheet]);
 
   const runSandboxAction = async (
@@ -76,77 +93,15 @@ export default function WorkspaceSheets({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        bill?: LedgerBillRow;
-        outboundMessage?: Record<string, unknown>;
-        inboundRecord?: WhatsAppMessageRecord;
-        outboundRecord?: WhatsAppMessageRecord;
-        receiptMessage?: Record<string, unknown>;
-        receiptRecord?: WhatsAppMessageRecord | null;
-        error?: string;
-      };
+      const data = (await res.json().catch(() => ({}))) as
+        SimulatedSandboxResponse & { error?: string };
+
       if (res.ok) {
         if (data.bill?.id) {
           upsertBill(ledgerRowToClientBill(data.bill));
         }
 
-        const newRecords: WhatsAppMessageRecord[] = [];
-        const nowIso = new Date().toISOString();
-        if (action === "whatsapp_voice_note" && data.bill) {
-          if (data.inboundRecord || data.outboundRecord) {
-            if (data.inboundRecord) newRecords.push(data.inboundRecord);
-            if (data.outboundRecord) newRecords.push(data.outboundRecord);
-          } else if (data.outboundMessage) {
-            newRecords.push(
-              {
-                id: `sim_in_${Date.now()}`,
-                wamid: null,
-                direction: "inbound",
-                phone: "919876543210",
-                billId: data.bill.id,
-                payload: {
-                  type: "audio",
-                  text: "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 5 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance",
-                  simulated: true,
-                },
-                deliveryStatus: "sent",
-                retryCount: 0,
-                nextRetryAt: null,
-                createdAt: nowIso,
-              },
-              {
-                id: `sim_out_${Date.now() + 1}`,
-                wamid: null,
-                direction: "outbound",
-                phone: "919876543210",
-                billId: data.bill.id,
-                payload: data.outboundMessage,
-                deliveryStatus: "sent",
-                retryCount: 0,
-                nextRetryAt: null,
-                createdAt: new Date(Date.now() + 1).toISOString(),
-              }
-            );
-          }
-        } else if (action === "upi_payment_received") {
-          if (data.receiptRecord) {
-            newRecords.push(data.receiptRecord);
-          } else if (data.receiptMessage) {
-            newRecords.push({
-              id: `sim_pay_${Date.now()}`,
-              wamid: null,
-              direction: "outbound",
-              phone: data.bill?.customerPhone || "919876543210",
-              billId: data.bill?.id || null,
-              payload: data.receiptMessage,
-              deliveryStatus: "sent",
-              retryCount: 0,
-              nextRetryAt: null,
-              createdAt: nowIso,
-            });
-          }
-        }
-
+        const newRecords = extractSimulatedBotRecords(action, data);
         if (newRecords.length > 0) {
           saveBotMessages(mergeBotMessages(loadBotMessages(), newRecords));
         }
@@ -199,36 +154,37 @@ export default function WorkspaceSheets({
       <BottomSheet
         isOpen={activeSheet === "simulator"}
         onClose={onClose}
-        title="⚡ AB0 Closed-Loop Sandbox Simulator"
-        subtitle="Trigger external webhooks live in Zero-Key Docker or Cloud mode:"
+        closeLabel={t.closeSheetLabel}
+        title={`⚡ ${t.simulatorSheetTitle}`}
+        subtitle={t.simulatorSheetSubtitle}
       >
         <div className="space-y-3">
           <button
             type="button"
             disabled={simBusy !== null}
             onClick={() => void runSandboxAction("whatsapp_voice_note")}
-            className="w-full min-h-12 p-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs text-left flex items-center justify-between disabled:opacity-50"
+            className="w-full min-h-12 p-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs text-left flex items-center justify-between gap-2 disabled:opacity-50 transition"
           >
             <span>
               {simBusy === "whatsapp_voice_note"
-                ? "Simulating Inbound Voice Note..."
-                : "1. Inbound WhatsApp Voice Note Webhook"}
+                ? t.processingBtn
+                : t.simVoiceWebhookBtn}
             </span>
-            <span>→</span>
+            <span aria-hidden="true">→</span>
           </button>
 
           <button
             type="button"
             disabled={simBusy !== null}
             onClick={() => void runSandboxAction("upi_payment_received")}
-            className="w-full min-h-12 p-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-xs text-left flex items-center justify-between disabled:opacity-50"
+            className="w-full min-h-12 p-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-xs text-left flex items-center justify-between gap-2 disabled:opacity-50 transition"
           >
             <span>
               {simBusy === "upi_payment_received"
-                ? "Reconciling UPI Callback..."
-                : "2. Inbound UPI Payment Callback (Auto-Paid)"}
+                ? t.processingBtn
+                : t.simUpiWebhookBtn}
             </span>
-            <span>→</span>
+            <span aria-hidden="true">→</span>
           </button>
         </div>
       </BottomSheet>
@@ -237,15 +193,16 @@ export default function WorkspaceSheets({
       <BottomSheet
         isOpen={activeSheet === "demo"}
         onClose={onClose}
-        title="🎬 Hackathon Demo Video"
-        subtitle="BoliBill — Voice-to-WhatsApp Quotes, Bills & UPI Links | Scaler × Wispr Flow Hackathon"
+        closeLabel={t.closeSheetLabel}
+        title={`🎬 ${t.menuDemoVideo}`}
+        subtitle={t.demoVideoSheetSubtitle}
       >
         <div className="space-y-3">
           {activeSheet === "demo" && embedUrl ? (
             <div className="w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 shadow-sm">
               <iframe
                 src={embedUrl}
-                title="BoliBill — Voice-to-WhatsApp Quotes, Bills & UPI Links | Scaler × Wispr Flow Hackathon"
+                title={t.demoVideoSheetSubtitle}
                 className="w-full h-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
@@ -263,10 +220,13 @@ export default function WorkspaceSheets({
             href={resolvedVideoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-12 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-900"
+            className="min-h-12 w-full flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-900 transition"
           >
-            <ExternalLink className="h-4 w-4 text-rose-700" />
-            Watch on YouTube
+            <ExternalLink
+              className="h-4 w-4 text-rose-700"
+              aria-hidden="true"
+            />
+            {t.watchOnYoutubeBtn}
           </a>
         </div>
       </BottomSheet>
@@ -275,12 +235,17 @@ export default function WorkspaceSheets({
       <BottomSheet
         isOpen={activeSheet === "keyterms"}
         onClose={onClose}
-        title="🎯 Saaras v4 Dynamic Trade Keyterms"
-        subtitle="Auto-extracted from SQLite Rate Memory & historical bills"
+        closeLabel={t.closeSheetLabel}
+        title={`🎯 ${t.menuTradeKeyterms}`}
+        subtitle={t.keytermsSheetSubtitle}
       >
         {loadingData ? (
-          <p className="text-xs font-medium text-slate-500 py-4 text-center">
-            Loading trade keyterms...
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-xs font-medium text-slate-600 py-4 text-center"
+          >
+            {t.loadingKeyterms}
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
@@ -300,6 +265,7 @@ export default function WorkspaceSheets({
       <BottomSheet
         isOpen={activeSheet === "clear"}
         onClose={onClose}
+        closeLabel={t.closeSheetLabel}
         title={`🗑️ ${t.clearBillsTitle}`}
         subtitle={t.clearBillsSubtitle}
       >
@@ -316,7 +282,7 @@ export default function WorkspaceSheets({
             type="button"
             disabled={clearBusy}
             onClick={onClose}
-            className="w-full min-h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs"
+            className="w-full min-h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs transition"
           >
             {t.cancel}
           </button>

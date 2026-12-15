@@ -4,6 +4,7 @@ const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./hooks/**/*.{js,ts,jsx,tsx,mdx}",
     "./lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
@@ -12,11 +13,19 @@ const config: Config = {
         sans: [
           "var(--font-sans)",
           "var(--font-devanagari)",
+          "var(--font-kannada)",
+          "var(--font-tamil)",
           "system-ui",
           "sans-serif",
         ],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
-        devanagari: ["var(--font-devanagari)", "var(--font-sans)", "sans-serif"],
+        devanagari: [
+          "var(--font-devanagari)",
+          "var(--font-sans)",
+          "sans-serif",
+        ],
+        kannada: ["var(--font-kannada)", "var(--font-sans)", "sans-serif"],
+        tamil: ["var(--font-tamil)", "var(--font-sans)", "sans-serif"],
       },
       colors: {
         parchi: {

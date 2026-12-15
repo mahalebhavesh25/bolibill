@@ -41,13 +41,16 @@ export default function BottomNav({
         <button
           type="button"
           onClick={() => onSelectTab("create")}
+          aria-current={activeTab === "create" ? "page" : undefined}
           className={`min-h-12 rounded-2xl flex flex-col items-center justify-center text-xs transition ${
             activeTab === "create"
-              ? "bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold"
-              : "text-slate-600 hover:bg-slate-100 font-bold"
+              ? "bg-emerald-50 text-emerald-900 border border-emerald-300 font-extrabold"
+              : "text-slate-700 hover:bg-slate-100 font-bold"
           }`}
         >
-          <span className="text-base leading-none">🧾</span>
+          <span aria-hidden="true" className="text-base leading-none">
+            🧾
+          </span>
           <span className="mt-0.5 truncate max-w-full px-1">{t.tabCreate}</span>
         </button>
 
@@ -57,6 +60,7 @@ export default function BottomNav({
             type="button"
             onClick={onHeroMicClick}
             aria-label={isListening ? t.micStop : t.micSpeak}
+            aria-pressed={isListening}
             className={`-mt-8 w-[76px] h-[76px] rounded-full text-white flex flex-col items-center justify-center border-4 border-white transition active:scale-95 ${
               isListening
                 ? "bg-rose-600 hover:bg-rose-700 shadow-lg"
@@ -64,11 +68,11 @@ export default function BottomNav({
             }`}
           >
             {isListening ? (
-              <Square className="h-6 w-6 fill-current" />
+              <Square className="h-6 w-6 fill-current" aria-hidden="true" />
             ) : (
-              <Mic className="h-6 w-6" />
+              <Mic className="h-6 w-6" aria-hidden="true" />
             )}
-            <span className="text-[9px] font-extrabold uppercase tracking-wider mt-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider mt-1">
               {isListening ? t.micStop : t.micSpeak}
             </span>
           </button>
@@ -79,14 +83,19 @@ export default function BottomNav({
           <button
             type="button"
             onClick={() => onSelectTab("khata")}
+            aria-current={activeTab === "khata" ? "page" : undefined}
             className={`min-h-12 rounded-2xl flex flex-col items-center justify-center text-[11px] transition relative ${
               activeTab === "khata"
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold"
-                : "text-slate-600 hover:bg-slate-100 font-bold"
+                ? "bg-emerald-50 text-emerald-900 border border-emerald-300 font-extrabold"
+                : "text-slate-700 hover:bg-slate-100 font-bold"
             }`}
           >
-            <span className="text-base leading-none">📒</span>
-            <span className="mt-0.5 truncate max-w-full px-0.5">{t.tabKhata}</span>
+            <span aria-hidden="true" className="text-base leading-none">
+              📒
+            </span>
+            <span className="mt-0.5 truncate max-w-full px-0.5">
+              {t.tabKhata}
+            </span>
             {showDuesDot && (
               <span
                 aria-label={`${pendingCount} unpaid bills`}
@@ -98,16 +107,24 @@ export default function BottomNav({
           <button
             type="button"
             onClick={() => onSelectTab("bot")}
+            aria-current={activeTab === "bot" ? "page" : undefined}
             className={`min-h-12 rounded-2xl flex flex-col items-center justify-center text-[11px] transition relative ${
               activeTab === "bot"
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold"
-                : "text-slate-600 hover:bg-slate-100 font-bold"
+                ? "bg-emerald-50 text-emerald-900 border border-emerald-300 font-extrabold"
+                : "text-slate-700 hover:bg-slate-100 font-bold"
             }`}
           >
-            <span className="text-base leading-none">💬</span>
-            <span className="mt-0.5 truncate max-w-full px-0.5">{t.tabBot}</span>
+            <span aria-hidden="true" className="text-base leading-none">
+              💬
+            </span>
+            <span className="mt-0.5 truncate max-w-full px-0.5">
+              {t.tabBot}
+            </span>
             {botCount > 0 && (
-              <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-emerald-500" />
+              <span
+                aria-label={`${botCount} bot messages`}
+                className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-emerald-500"
+              />
             )}
           </button>
         </div>

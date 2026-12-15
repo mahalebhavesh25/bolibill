@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { AlertCircle, Mic, Sparkles } from "lucide-react";
+import WisprFallbackDrawer from "@/components/ui/WisprFallbackDrawer";
 import { getUiStrings } from "@/lib/i18n";
+import { normalizeTargetLanguage } from "@/lib/translateBridge";
 import type { TargetLanguage, VoiceLocaleOption } from "@/lib/types";
 import {
   detectTranscriptLanguage,
   getShortLanguageLabel,
 } from "@/lib/voiceParser";
-import { normalizeTargetLanguage } from "@/lib/translateBridge";
 
 export const DEMO_PAINTER_TRANSCRIPT =
   "Ramesh ji ke 2BHK painting ka estimate banao: Asian Paints Royale 4 bucket 3,200 each, putty aur primer 4,500, labour 14,000, 50% advance—nahi, 4 nahi 5 bucket kar do.";
@@ -83,18 +84,14 @@ export default function CreateVoiceDock({
   lastDetectedLang = null,
   compactMode = false,
 }: CreateVoiceDockProps) {
-  const [manualText, setManualText] = useState("");
   const t = getUiStrings(ownerLang);
 
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!manualText.trim() || isParsing) return;
-    const txt = manualText.trim();
+  const handleFallbackTranscript = (txt: string) => {
     const detected =
       voiceLocale === "auto"
         ? detectTranscriptLanguage(txt)
         : normalizeTargetLanguage(voiceLocale);
-    void onTranscriptSubmit(txt, detected);
+    return onTranscriptSubmit(txt, detected);
   };
 
   return (
@@ -102,18 +99,22 @@ export default function CreateVoiceDock({
       {/* Voice Input Language Horizontal Chip Strip + Detected Pill */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
             {t.voiceInputLanguage}
           </span>
           {lastDetectedLang && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+            <span
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900"
+            >
               {t.detectedPrefix}: {getShortLanguageLabel(lastDetectedLang)}
             </span>
           )}
         </div>
         <div
           role="radiogroup"
-          aria-label="Voice input language"
+          aria-label={t.voiceInputLanguage}
           className="flex flex-wrap items-center gap-1.5"
         >
           {VOICE_LOCALE_CHIPS.map((chip) => {
@@ -125,10 +126,10 @@ export default function CreateVoiceDock({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onVoiceLocaleChange(chip.id)}
-                className={`min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-11 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   selected
                     ? "bg-emerald-700 text-white shadow-sm"
-                    : "border border-slate-200 bg-white text-slate-600 hover:border-emerald-600 hover:text-slate-900"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-emerald-600 hover:text-slate-900"
                 }`}
               >
                 {chip.label}
@@ -140,11 +141,11 @@ export default function CreateVoiceDock({
 
       {/* Quick Voice Scenarios (2+1 Grid — 100% visible on mobile & desktop without horizontal clipping) */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
             {t.quickVoiceScenarios}
           </span>
-          <span className="text-[11px] text-slate-400 font-medium">
+          <span className="text-[11px] text-slate-600 font-medium">
             {t.tapToParseLive}
           </span>
         </div>
@@ -159,7 +160,7 @@ export default function CreateVoiceDock({
             <div className="text-xs font-extrabold text-slate-900 truncate">
               1. Painter + Self-Fix
             </div>
-            <div className="text-[11px] text-slate-500 truncate">
+            <div className="text-[11px] text-slate-600 truncate">
               &ldquo;4 nahi 5...&rdquo; · ₹34,500
             </div>
           </button>
@@ -173,7 +174,7 @@ export default function CreateVoiceDock({
             <div className="text-xs font-extrabold text-slate-900 truncate">
               2. Rate Memory + TBD
             </div>
-            <div className="text-[11px] text-slate-500 truncate">
+            <div className="text-[11px] text-slate-600 truncate">
               ₹1,850 + MCB TBD
             </div>
           </button>
@@ -187,17 +188,17 @@ export default function CreateVoiceDock({
             <div className="text-xs font-extrabold text-slate-900 truncate">
               3. Kannada Buyer Bridge
             </div>
-            <div className="text-[11px] text-slate-500 shrink-0">
+            <div className="text-[11px] text-slate-600 shrink-0">
               Hinglish → ಕನ್ನಡ Dual PDF
             </div>
           </button>
         </div>
       </div>
 
-      {/* Recent Customer Quick-Chips from SQLite (Wrapping layout so trailing chips never clip off-screen) */}
+      {/* Recent Customer Quick-Chips from SQLite */}
       {recentCustomers.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-slate-400 mr-0.5">
+          <span className="text-[11px] font-bold text-slate-600 mr-0.5">
             {t.recentCustomers}:
           </span>
           {recentCustomers.map((rc) => (
@@ -205,7 +206,7 @@ export default function CreateVoiceDock({
               key={rc.id}
               type="button"
               onClick={() => onOpenRecentBill?.(rc.id)}
-              className="px-3 py-1.5 rounded-full bg-white border border-slate-200 hover:border-emerald-600 text-xs font-bold text-slate-700 transition max-w-full truncate"
+              className="min-h-11 px-3 py-1.5 rounded-full bg-white border border-slate-200 hover:border-emerald-600 text-xs font-bold text-slate-800 transition max-w-full truncate"
             >
               {rc.label}
             </button>
@@ -213,12 +214,15 @@ export default function CreateVoiceDock({
         </div>
       )}
 
-      {/* Live Listening Panel (Triggered from Hero Mic or Create Button) */}
+      {/* Live Listening Panel */}
       {(isListening || isParsing) && (
         <div className="bg-white rounded-2xl p-4 border-2 border-emerald-600 shadow-md space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping" />
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"
+              />
               <span className="text-xs font-extrabold text-slate-900">
                 {isParsing ? t.parsing : t.listeningNow}
               </span>
@@ -234,7 +238,11 @@ export default function CreateVoiceDock({
             </div>
           </div>
 
-          <p className="text-sm text-slate-700 font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 min-h-[56px]">
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-sm text-slate-800 font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 min-h-[56px]"
+          >
             {liveTranscript ||
               (isParsing
                 ? "Running deterministic paise parser..."
@@ -246,16 +254,16 @@ export default function CreateVoiceDock({
               <button
                 type="button"
                 onClick={onCancelVoiceCapture}
-                className="min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
+                className="min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={onCompleteVoiceCapture}
-                className="min-h-12 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow"
+                className="min-h-12 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow transition"
               >
-                {t.done} ✓
+                {t.done} <span aria-hidden="true">✓</span>
               </button>
             </div>
           )}
@@ -264,8 +272,14 @@ export default function CreateVoiceDock({
 
       {/* Inline Error Recovery */}
       {micError && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
+        >
+          <AlertCircle
+            className="h-4 w-4 shrink-0 mt-0.5 text-amber-800"
+            aria-hidden="true"
+          />
           <span>{micError}</span>
         </div>
       )}
@@ -277,51 +291,35 @@ export default function CreateVoiceDock({
             type="button"
             onClick={onStartVoiceCapture}
             className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition"
-            aria-label="Start voice bill"
+            aria-label={t.micSpeak}
           >
-            <Mic className="h-6 w-6" />
+            <Mic className="h-6 w-6" aria-hidden="true" />
           </button>
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
               {t.tapMicInstruction}
             </h2>
-            <p className="mt-1 text-xs font-medium text-slate-500 max-w-[290px] mx-auto">
+            <p className="mt-1 text-xs font-medium text-slate-600 max-w-[290px] mx-auto">
               0% LLM arithmetic · SQLite &amp; SHA-256 verified
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-[11px] font-semibold text-slate-600">
-            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-            {t.tapMicInstruction}
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-[11px] font-semibold text-slate-700">
+            <Sparkles
+              className="h-3.5 w-3.5 text-amber-700 shrink-0"
+              aria-hidden="true"
+            />
+            <span>5 Languages · EN · हि · म · ಕ · த</span>
           </div>
         </section>
       )}
 
-      {/* Collapsible Wispr Flow / Text Dictation Fallback Drawer (Only in empty state; VerificationCard renders it below card when active) */}
+      {/* Collapsible Wispr Flow / Text Dictation Fallback Drawer */}
       {!compactMode && (
-        <details className="bg-white rounded-2xl border border-slate-200 p-4">
-          <summary className="text-xs font-extrabold text-slate-700 cursor-pointer select-none flex items-center justify-between">
-            <span>⌨️ {t.wisprDrawerTitle}</span>
-            <span className="text-[11px] font-medium text-slate-400">
-              +
-            </span>
-          </summary>
-          <form onSubmit={handleManualSubmit} className="mt-3 space-y-2.5">
-            <textarea
-              rows={2}
-              value={manualText}
-              onChange={(e) => setManualText(e.target.value)}
-              placeholder={t.typeOrPastePlaceholder}
-              className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600"
-            />
-            <button
-              type="submit"
-              disabled={isParsing || !manualText.trim()}
-              className="w-full min-h-12 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs disabled:opacity-50"
-            >
-              {isParsing ? t.parsing : t.createBillBtn}
-            </button>
-          </form>
-        </details>
+        <WisprFallbackDrawer
+          ownerLang={ownerLang}
+          isBusy={isParsing}
+          onSubmitTranscript={handleFallbackTranscript}
+        />
       )}
     </div>
   );

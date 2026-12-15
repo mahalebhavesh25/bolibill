@@ -138,6 +138,9 @@ export function useVoiceCapture(
     onErrorRef.current = options.onError;
   });
 
+  const mountedRef = useRef(true);
+  const captureSeqRef = useRef(0);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -178,12 +181,19 @@ export function useVoiceCapture(
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
-    setRmsBars(DEFAULT_IDLE_BARS);
+    if (mountedRef.current) {
+      setRmsBars(DEFAULT_IDLE_BARS);
+    }
   }, [clearTimers]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       cancelledRef.current = true;
+      captureSeqRef.current += 1;
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
       try {
         if (
           mediaRecorderRef.current &&
@@ -204,69 +214,75 @@ export function useVoiceCapture(
   }, [cleanupAudio]);
 
   const reportError = useCallback((msg: string) => {
+    if (!mountedRef.current) return;
     setError(msg);
     onErrorRef.current?.(msg);
   }, []);
 
-  const startVisualizerFromStream = useCallback((stream?: MediaStream) => {
-    if (!options.withRms || typeof window === "undefined") return;
+  const startVisualizerFromStream = useCallback(
+    (stream?: MediaStream) => {
+      if (!options.withRms || typeof window === "undefined") return;
 
-    if (stream) {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext;
+      if (stream) {
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+              .webkitAudioContext;
 
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          const src = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 64;
-          src.connect(analyser);
-          const samples = new Uint8Array(analyser.fftSize);
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            audioCtxRef.current = ctx;
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 64;
+            src.connect(analyser);
+            const samples = new Uint8Array(analyser.fftSize);
 
-          animTimerRef.current = window.setInterval(() => {
-            analyser.getByteTimeDomainData(samples);
-            let sumSquares = 0;
-            for (let i = 0; i < samples.length; i++) {
-              const centered = (samples[i] - 128) / 128;
-              sumSquares += centered * centered;
-            }
-            const rms = Math.sqrt(sumSquares / samples.length);
-            const scaled = Math.min(1, rms * 4.5);
-            const weights = [0.65, 0.9, 1.0, 0.88, 0.62];
-            setRmsBars(
-              weights.map((w, idx) =>
-                Math.max(
-                  20,
-                  Math.min(
-                    96,
-                    Math.round(20 + scaled * 76 * w + (idx % 2) * 4)
+            animTimerRef.current = window.setInterval(() => {
+              if (!mountedRef.current) return;
+              analyser.getByteTimeDomainData(samples);
+              let sumSquares = 0;
+              for (let i = 0; i < samples.length; i++) {
+                const centered = (samples[i] - 128) / 128;
+                sumSquares += centered * centered;
+              }
+              const rms = Math.sqrt(sumSquares / samples.length);
+              const scaled = Math.min(1, rms * 4.5);
+              const weights = [0.65, 0.9, 1.0, 0.88, 0.62];
+              setRmsBars(
+                weights.map((w, idx) =>
+                  Math.max(
+                    20,
+                    Math.min(
+                      96,
+                      Math.round(20 + scaled * 76 * w + (idx % 2) * 4)
+                    )
                   )
                 )
-              )
-            );
-          }, 85);
-          return;
+              );
+            }, 85);
+            return;
+          }
+        } catch {
+          // Fall through to animated placeholder bars
         }
-      } catch {
-        // Fall through to animated placeholder bars
       }
-    }
 
-    // Safe visual cadence without opening a second competing getUserMedia stream
-    animTimerRef.current = window.setInterval(() => {
-      setRmsBars([
-        Math.floor(24 + Math.random() * 44),
-        Math.floor(38 + Math.random() * 52),
-        Math.floor(48 + Math.random() * 48),
-        Math.floor(36 + Math.random() * 52),
-        Math.floor(22 + Math.random() * 44),
-      ]);
-    }, 120);
-  }, [options.withRms]);
+      // Safe visual cadence without opening a second competing getUserMedia stream
+      animTimerRef.current = window.setInterval(() => {
+        if (!mountedRef.current) return;
+        setRmsBars([
+          Math.floor(24 + Math.random() * 44),
+          Math.floor(38 + Math.random() * 52),
+          Math.floor(48 + Math.random() * 48),
+          Math.floor(36 + Math.random() * 52),
+          Math.floor(22 + Math.random() * 44),
+        ]);
+      }, 120);
+    },
+    [options.withRms]
+  );
 
   const resolveLangHint = useCallback((spoken: string): TargetLanguage => {
     const loc = localeRef.current;
@@ -276,7 +292,9 @@ export function useVoiceCapture(
   }, []);
 
   const commitSpeechRecognition = useCallback(() => {
-    if (cancelledRef.current || committedRef.current) return;
+    if (!mountedRef.current || cancelledRef.current || committedRef.current) {
+      return;
+    }
     const spoken = (
       finalTranscriptRef.current || interimTranscriptRef.current
     ).trim();
@@ -289,7 +307,7 @@ export function useVoiceCapture(
   }, [reportError, resolveLangHint]);
 
   const startWebSpeechFallback = useCallback(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !mountedRef.current) return;
 
     const SpeechRecCtor =
       (
@@ -322,6 +340,7 @@ export function useVoiceCapture(
       recognition.interimResults = true;
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
+        if (!mountedRef.current || cancelledRef.current) return;
         let finalText = "";
         let interimText = "";
         for (let i = 0; i < event.results.length; i++) {
@@ -358,7 +377,7 @@ export function useVoiceCapture(
       recognition.onerror = (event: { error?: string }) => {
         erroredRef.current = true;
         cleanupAudio();
-        setIsListening(false);
+        if (mountedRef.current) setIsListening(false);
         const code = event?.error || "blocked";
         if (code === "not-allowed" || code === "service-not-allowed") {
           reportError(
@@ -373,7 +392,7 @@ export function useVoiceCapture(
 
       recognition.onend = () => {
         cleanupAudio();
-        setIsListening(false);
+        if (mountedRef.current) setIsListening(false);
         commitSpeechRecognition();
       };
 
@@ -391,7 +410,7 @@ export function useVoiceCapture(
       }
     } catch {
       cleanupAudio();
-      setIsListening(false);
+      if (mountedRef.current) setIsListening(false);
       reportError(
         "Could not start mic — use Quick Scenarios or type below."
       );
@@ -407,10 +426,14 @@ export function useVoiceCapture(
   ]);
 
   const start = useCallback(async () => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !mountedRef.current) return;
     if (typeof navigator !== "undefined" && navigator.vibrate) {
       navigator.vibrate(30);
     }
+
+    const myCaptureSeq = ++captureSeqRef.current;
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
 
     clearTimers();
     setError(null);
@@ -432,6 +455,17 @@ export function useVoiceCapture(
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { noiseSuppression: true, echoCancellation: true },
         });
+
+        // Stop newly-acquired tracks immediately if cancelled, unmounted, or superseded while awaiting permission
+        if (
+          cancelledRef.current ||
+          !mountedRef.current ||
+          myCaptureSeq !== captureSeqRef.current
+        ) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
         mediaStreamRef.current = stream;
 
         const { mimeType, extension } = selectPreferredAudioMime();
@@ -446,9 +480,12 @@ export function useVoiceCapture(
         };
 
         recorder.onstop = async () => {
-          const wasCancelled = cancelledRef.current;
+          const wasCancelled =
+            cancelledRef.current ||
+            !mountedRef.current ||
+            myCaptureSeq !== captureSeqRef.current;
           cleanupAudio();
-          setIsListening(false);
+          if (mountedRef.current) setIsListening(false);
           if (wasCancelled) return;
 
           const actualMime = (recorder.mimeType || mimeType || "audio/webm")
@@ -466,6 +503,10 @@ export function useVoiceCapture(
             return;
           }
 
+          const controller = new AbortController();
+          uploadAbortRef.current?.abort();
+          uploadAbortRef.current = controller;
+
           setIsProcessing(true);
           try {
             const form = new FormData();
@@ -475,7 +516,17 @@ export function useVoiceCapture(
             const res = await fetch("/api/voice", {
               method: "POST",
               body: form,
+              signal: controller.signal,
             });
+
+            if (
+              cancelledRef.current ||
+              !mountedRef.current ||
+              controller.signal.aborted
+            ) {
+              return;
+            }
+
             const data = (await res.json().catch(() => ({}))) as {
               transcript?: string;
               detectedLang?: TargetLanguage;
@@ -483,6 +534,14 @@ export function useVoiceCapture(
               detail?: string;
               error?: string;
             };
+
+            if (
+              cancelledRef.current ||
+              !mountedRef.current ||
+              controller.signal.aborted
+            ) {
+              return;
+            }
 
             if (!res.ok) {
               reportError(
@@ -506,9 +565,21 @@ export function useVoiceCapture(
               );
             }
           } catch {
+            if (
+              cancelledRef.current ||
+              !mountedRef.current ||
+              controller.signal.aborted
+            ) {
+              return;
+            }
             reportError("Network issue uploading voice — type below.");
           } finally {
-            setIsProcessing(false);
+            if (uploadAbortRef.current === controller) {
+              uploadAbortRef.current = null;
+            }
+            if (mountedRef.current) {
+              setIsProcessing(false);
+            }
           }
         };
 
@@ -519,6 +590,13 @@ export function useVoiceCapture(
         return;
       } catch (err) {
         cleanupAudio();
+        if (
+          cancelledRef.current ||
+          !mountedRef.current ||
+          myCaptureSeq !== captureSeqRef.current
+        ) {
+          return;
+        }
         const errName =
           err && typeof err === "object" && "name" in err
             ? String((err as { name?: string }).name)
@@ -537,6 +615,13 @@ export function useVoiceCapture(
       }
     }
 
+    if (
+      cancelledRef.current ||
+      !mountedRef.current ||
+      myCaptureSeq !== captureSeqRef.current
+    ) {
+      return;
+    }
     startWebSpeechFallback();
   }, [
     cleanupAudio,
@@ -571,6 +656,9 @@ export function useVoiceCapture(
   const cancel = useCallback(() => {
     cancelledRef.current = true;
     committedRef.current = true;
+    captureSeqRef.current += 1;
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
     finalTranscriptRef.current = "";
     interimTranscriptRef.current = "";
     if (
@@ -587,6 +675,7 @@ export function useVoiceCapture(
     }
     cleanupAudio();
     setIsListening(false);
+    setIsProcessing(false);
     setLiveTranscript("");
   }, [cleanupAudio]);
 
